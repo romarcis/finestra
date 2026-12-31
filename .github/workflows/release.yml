@@ -1,0 +1,42 @@
+# Publishes a release that the installed Finestra finds and updates to.
+# Started by hand: Actions > Pubblica release > Run workflow.
+name: Pubblica release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versione, per esempio 0.1.2"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      INPUT: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check the version
+        run: |
+          v="${INPUT#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::La versione deve essere come 0.1.2"; exit 1
+          fi
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "::error::La versione $v esiste già"; exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - run: go vet . && go test -count=1 .
+      - run: ./build.sh
+      - name: Publish
+        run: |
+          gh release create "v$VERSION" dist/Finestra.exe --target "$GITHUB_SHA" \
+            --title "Finestra $VERSION" --generate-notes

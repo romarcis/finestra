@@ -44,6 +44,8 @@ Finestra checks this repository's releases every few hours; *Impostazioni* →
 restarts. The release needs a tag like `v0.1.2`, a file named `Finestra.exe`,
 and must not be marked as a pre-release.
 
+To publish one: *Actions* → **Pubblica release** → *Run workflow*, with the version.
+
 ## Current limits
 
 - The lock screen, administrator prompts and programs run as administrator are
