@@ -4,20 +4,23 @@ import (
 	"bytes"
 	"debug/pe"
 	"encoding/binary"
+	"image"
 	"image/png"
 	"os"
+	"reflect"
 	"testing"
 )
 
+var iconSizes = []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
+
 // iconICO is the icon as a Windows .ico file.
 func iconICO() []byte {
-	sizes := []int{16, 20, 24, 32, 40, 48, 64, 128, 256}
 	var dir, data bytes.Buffer
-	binary.Write(&dir, binary.LittleEndian, []uint16{0, 1, uint16(len(sizes))})
-	for _, s := range sizes {
+	binary.Write(&dir, binary.LittleEndian, []uint16{0, 1, uint16(len(iconSizes))})
+	for _, s := range iconSizes {
 		b := iconPNG(s, false)
 		dir.Write([]byte{byte(s), byte(s), 0, 0, 1, 0, 32, 0}) // 256 is written 0
-		binary.Write(&dir, binary.LittleEndian, []uint32{uint32(len(b)), uint32(6 + 16*len(sizes) + data.Len())})
+		binary.Write(&dir, binary.LittleEndian, []uint32{uint32(len(b)), uint32(6 + 16*len(iconSizes) + data.Len())})
 		data.Write(b)
 	}
 	return append(dir.Bytes(), data.Bytes()...)
@@ -44,12 +47,26 @@ func TestIcon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, size := range []int{16, 32, 256} {
-		icon := iconPNG(size, false)
-		if _, err := png.Decode(bytes.NewReader(icon)); err != nil {
+	// Pixels, not bytes: each version of Go compresses in its own way.
+	embedded := map[int]image.Image{}
+	for {
+		at := bytes.Index(b, []byte("\x89PNG\r\n\x1a\n"))
+		if at < 0 {
+			break
+		}
+		img, err := png.Decode(bytes.NewReader(b[at:]))
+		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Contains(b, icon) {
+		embedded[img.Bounds().Dx()] = img
+		b = b[at+8:]
+	}
+	for _, size := range iconSizes {
+		want, err := png.Decode(bytes.NewReader(iconPNG(size, false)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(embedded[size], want) {
 			t.Errorf("icona da %d non aggiornata nel programma", size)
 		}
 	}
