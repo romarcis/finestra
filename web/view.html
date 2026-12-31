@@ -23,7 +23,7 @@ video.on{visibility:visible}
 <div id="stats"></div>
 <script>
 const token='__TOKEN__', $=id=>document.getElementById(id), peers=new Map();
-let shown=null, showStats=false, waitTimer=0;
+let shown=null, asked=0, showStats=false, waitTimer=0;
 const post=(path,body)=>fetch(path,{method:'POST',headers:{'X-Finestra-Token':token},body:JSON.stringify(body)}).catch(()=>{});
 const log=text=>post('/api/view/log',{text});
 
@@ -73,18 +73,19 @@ async function offer(e){
 // like the present.
 function uncover(){
   clearTimeout(waitTimer);
+  if(asked){log(`schermo mostrato in ${Math.round(performance.now()-asked)} ms`);asked=0}
   $('wait').classList.remove('on');
   for(const [id,p] of peers)p.v.classList.toggle('on',id===shown);
 }
 function show(e){
-  shown=e.id;
+  shown=e.id; asked=performance.now();
   const p=peer(e.id);
   for(const q of peers.values())q.v.classList.remove('on');
   $('name').textContent=e.name||'';
   $('why').textContent='Apro lo schermo…';
   $('wait').classList.add('on');
   clearTimeout(waitTimer);
-  waitTimer=setTimeout(()=>{$('why').textContent='Lo schermo non arriva. Ctrl + Alt + Esc per tornare a questo PC.';log((e.name||'')+': nessuna immagine dopo 5 secondi')},5000);
+  waitTimer=setTimeout(()=>{$('why').textContent='Lo schermo non arriva. Ctrl + Alt + Esc per tornare a questo PC.';log((e.name||'')+': nessuna immagine dopo 5 secondi ('+document.visibilityState+')')},5000);
   dress(p);
 }
 function dress(p){

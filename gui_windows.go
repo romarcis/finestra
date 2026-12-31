@@ -573,10 +573,19 @@ func setViewer(on bool) {
 		return
 	}
 	if !on {
+		if gui.viewWeb != nil {
+			gui.viewWeb.Hide()
+		}
 		pSetWindowPos.Call(gui.viewHwnd, 0, 0, 0, 0, 0, swpHide|swpNoActivate|swpNoMoveSize)
 		return
 	}
 	pSetWindowPos.Call(gui.viewHwnd, hwndTopmost, 0, 0, uintptr(metric(smCXScreen)), uintptr(metric(smCYScreen)), swpShow|swpNoActivate)
+	// The page was loaded in a hidden window: it draws nothing until told that
+	// it is on screen.
+	if gui.viewWeb != nil {
+		gui.viewWeb.Resize()
+		gui.viewWeb.Show()
+	}
 }
 
 func viewProc(hwnd, msg, wp, lp uintptr) uintptr {
