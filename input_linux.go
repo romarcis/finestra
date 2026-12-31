@@ -29,11 +29,14 @@ var xtestDevices = [2]uint16{4, 5}
 
 // xWatch notices the mouse and keyboard of this computer. For now Linux
 // computers are only controlled: there is nothing to grab.
-type xWatch struct{ ch chan<- inputEvent }
+type xWatch struct {
+	ch     chan<- inputEvent
+	ignore [2]uint16 // devices that are not whoever sits here
+}
 
 var activeWatch atomic.Pointer[xWatch]
 
-func newCapture() inputCapture { return &xWatch{} }
+func newCapture() inputCapture { return &xWatch{ignore: xtestDevices} }
 
 func (w *xWatch) Start(ch chan<- inputEvent) error {
 	c, err := openX()
@@ -84,7 +87,7 @@ func (c *xConn) selectRaw(mask uint32) {
 func (w *xWatch) event(e xiEvent) {
 	le := binary.LittleEndian
 	kind, detail, source, flags := le.Uint16(e[8:]), le.Uint32(e[16:]), le.Uint16(e[20:]), le.Uint32(e[24:])
-	if source == xtestDevices[0] || source == xtestDevices[1] {
+	if source == w.ignore[0] || source == w.ignore[1] {
 		return
 	}
 	var ev inputEvent

@@ -38,6 +38,7 @@ jobs:
           name: Finestra-linux
           path: dist/finestra-linux-x64
       - name: Tests
+        shell: bash # with pipefail
         env:
           FINESTRA_TEST_X: 1
         run: go vet . && go test -race -count=1 -v . 2>&1 | grep -v '^20'

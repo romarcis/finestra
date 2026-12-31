@@ -106,7 +106,7 @@ func TestXInput(t *testing.T) {
 // passes for a real mouse and keyboard.
 func TestXOwnInput(t *testing.T) {
 	needX(t)
-	watch := newCapture()
+	watch := &xWatch{} // ignores nothing
 	ch := make(chan inputEvent, 100)
 	if err := watch.Start(ch); err != nil {
 		t.Fatal(err)
@@ -123,9 +123,6 @@ func TestXOwnInput(t *testing.T) {
 			t.Fatalf("manca %+v", want)
 		}
 	}
-	old := xtestDevices
-	xtestDevices = [2]uint16{}
-	defer func() { xtestDevices = old }()
 	inj := newInjector()
 	inj.MouseAbs(1000, 1000)
 	expect(inputEvent{kind: evPos})
@@ -139,7 +136,7 @@ func TestXOwnInput(t *testing.T) {
 	expect(inputEvent{kind: evButton, code: 1})
 	inj.Wheel(0, -120)
 	expect(inputEvent{kind: evWheel, val: 120})
-	watch.(*xWatch).event(rawEvent(xiRawKeyPress, 38, 13, xiKeyRepeat))
+	watch.event(rawEvent(xiRawKeyPress, 38, 13, xiKeyRepeat))
 	expect(inputEvent{kind: evKey, code: 30, val: 2})
 }
 
