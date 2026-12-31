@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"os/exec"
@@ -264,4 +265,66 @@ func TestGstFailure(t *testing.T) {
 		t.Skip("accettato")
 	}
 	t.Log(err)
+}
+
+// TestHoldRate: x264 at a fixed quality stands in for the Intel encoder that
+// cannot hold a bitrate. Noise takes far more than allowed.
+func TestHoldRate(t *testing.T) {
+	testEncoder(t)
+	old := gstKinds
+	defer func() { gstKinds = old }()
+	k := gstKinds[len(gstKinds)-1]
+	k.desc += " pass=quant"
+	k.qp = "quantizer"
+	gstKinds = append(old[:len(old):len(old)], k)
+	const w, h, bps = 640, 480, 8_000_000
+	e, err := openGst(len(gstKinds)-1, w, h, bps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { e.Close() }()
+	pix := make([]byte, w*h*3/2)
+	rnd := rand.New(rand.NewPCG(1, 2))
+	second := func(noise int) (mbps float64) {
+		n := 0
+		for range 60 {
+			t0 := time.Now()
+			for i := range pix {
+				pix[i] = 128
+				if noise > 0 {
+					pix[i] += byte(rnd.IntN(noise))
+				}
+			}
+			out, err := e.Encode(pix, 0, false)
+			if err != nil || len(out) == 0 {
+				t.Fatal(len(out), err)
+			}
+			for _, b := range out {
+				n += len(b)
+			}
+			time.Sleep(time.Second/60 - time.Since(t0))
+		}
+		return float64(n*8) / 1e6
+	}
+	first := second(40)
+	for range 4 {
+		second(40)
+	}
+	last := second(40)
+	t.Logf("da %.1f a %.1f Mbit/s, qualità %d", first, last, e.hold.qp)
+	if last > 1.4*bps/1e6 || e.hold.qp == bestQP {
+		t.Error("il limite non è rispettato")
+	}
+
+	// Back to the best quality once there is room, one step every 8 seconds.
+	r, now := holdRate{qp: 32}, time.Now()
+	for range 60 * 20 {
+		if now = now.Add(time.Second / 60); r.next != 0 {
+			r = holdRate{qp: r.next}
+		}
+		r.sent(100, bps, now)
+	}
+	if r.qp != bestQP {
+		t.Errorf("qualità rimasta a %d", r.qp)
+	}
 }

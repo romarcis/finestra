@@ -110,16 +110,21 @@ func cString(p uintptr) string {
 }
 
 // gstKinds are the encoders to try, best first. New Intel cards encode only
-// in "low power" mode with the driver Ubuntu installs.
+// in "low power" mode with the driver Ubuntu installs, and those of the 11th
+// generation only at a fixed quality: holding a bitrate takes a firmware (HuC)
+// that Linux does not load for them.
 var gstKinds = []struct {
 	name, desc string
 	hw         bool
+	qp         string // property with the quality, for encoders that hold no bitrate
 }{
-	{"VA", "vah264enc name=enc rate-control=cbr b-frames=0 ref-frames=1 target-usage=7 key-int-max=1024", true},
-	{"VA a basso consumo", "vah264lpenc name=enc rate-control=cbr b-frames=0 ref-frames=1 target-usage=7 key-int-max=1024", true},
-	{"VA-API a basso consumo", "vaapih264enc name=enc tune=low-power rate-control=cbr max-bframes=0 refs=1 quality-level=7 keyframe-period=1024", true},
-	{"VA-API", "vaapih264enc name=enc rate-control=cbr max-bframes=0 refs=1 quality-level=7 keyframe-period=1024", true},
-	{"x264", "x264enc name=enc tune=zerolatency speed-preset=ultrafast bframes=0 key-int-max=1024 byte-stream=true", false},
+	{"VA", "vah264enc name=enc rate-control=cbr b-frames=0 ref-frames=1 target-usage=7 key-int-max=1024", true, ""},
+	{"VA a basso consumo", "vah264lpenc name=enc rate-control=cbr b-frames=0 ref-frames=1 target-usage=7 key-int-max=1024", true, ""},
+	{"VA-API a basso consumo", "vaapih264enc name=enc tune=low-power rate-control=cbr max-bframes=0 refs=1 quality-level=7 keyframe-period=1024", true, ""},
+	{"VA-API", "vaapih264enc name=enc rate-control=cbr max-bframes=0 refs=1 quality-level=7 keyframe-period=1024", true, ""},
+	{"VA-API a basso consumo, qualità fissa", "vaapih264enc name=enc tune=low-power rate-control=cqp max-bframes=0 refs=1 quality-level=7 keyframe-period=1024", true, "init-qp"},
+	{"VA-API a qualità fissa", "vaapih264enc name=enc rate-control=cqp max-bframes=0 refs=1 quality-level=7 keyframe-period=1024", true, "init-qp"},
+	{"x264", "x264enc name=enc tune=zerolatency speed-preset=ultrafast bframes=0 key-int-max=1024 byte-stream=true", false, ""},
 }
 
 // gstFrom is the first kind worth trying: those before it do not work here.
@@ -159,15 +164,25 @@ type gstEncoder struct {
 	kind                      int
 	pipe, src, sink, enc, bus uintptr
 	silent                    int
+	w, h, bps                 int
+	hold                      holdRate
 	cost                      time.Duration // of an image, on average
 }
 
 func openGst(kind, w, h, bps int) (*gstEncoder, error) {
+	return openGstQP(kind, w, h, bps, bestQP)
+}
+
+func openGstQP(kind, w, h, bps, qp int) (*gstEncoder, error) {
+	rate := fmt.Sprintf("bitrate=%d", bps/1000)
+	if p := gstKinds[kind].qp; p != "" {
+		rate = fmt.Sprintf("%s=%d", p, qp)
+	}
 	desc := fmt.Sprintf("appsrc name=src is-live=true do-timestamp=true format=time block=false "+
 		"caps=video/x-raw,format=NV12,width=%d,height=%d,framerate=60/1,colorimetry=bt709,interlace-mode=progressive "+
-		"! %s bitrate=%d ! video/x-h264,stream-format=byte-stream,alignment=au,profile=constrained-baseline "+
-		"! appsink name=out sync=false max-buffers=16", w, h, gstKinds[kind].desc, bps/1000)
-	e := &gstEncoder{kind: kind}
+		"! %s %s ! video/x-h264,stream-format=byte-stream,alignment=au,profile=constrained-baseline "+
+		"! appsink name=out sync=false max-buffers=16", w, h, gstKinds[kind].desc, rate)
+	e := &gstEncoder{kind: kind, w: w, h: h, bps: bps, hold: holdRate{qp: qp}}
 	var gerr uintptr
 	e.pipe = gst.parse(desc, unsafe.Pointer(&gerr))
 	if gerr != 0 {
@@ -262,6 +277,11 @@ func (e *gstEncoder) Encode(pix []byte, _ time.Duration, key bool) ([][]byte, er
 		gst.sendEvent(e.sink, gst.forceKey(^uint64(0), 1, 0)) // at once, with SPS and PPS
 	}
 	t := time.Now()
+	if e.hold.next != 0 {
+		if err := e.reopen(e.hold.next); err != nil {
+			return nil, err
+		}
+	}
 	if err := e.give(pix); err != nil {
 		return nil, err
 	}
@@ -276,6 +296,13 @@ func (e *gstEncoder) Encode(pix []byte, _ time.Duration, key bool) ([][]byte, er
 	}
 	if out != nil {
 		e.silent = 0
+		if gstKinds[e.kind].qp != "" {
+			n := 0
+			for _, b := range out {
+				n += len(b)
+			}
+			e.hold.sent(n, e.bps, t)
+		}
 		e.cost += (time.Since(t) - e.cost) / 16
 		return out, nil
 	}
@@ -288,8 +315,71 @@ func (e *gstEncoder) Encode(pix []byte, _ time.Duration, key bool) ([][]byte, er
 	return nil, nil
 }
 
-func (e *gstEncoder) SetBitrate(bps int) { gst.setArg(e.enc, "bitrate", fmt.Sprint(bps/1000)) }
-func (e *gstEncoder) Name() string       { return gstKinds[e.kind].name }
+// reopen changes the quality, which cannot be done while encoding: it costs a
+// whole image.
+func (e *gstEncoder) reopen(qp int) error {
+	n, err := openGstQP(e.kind, e.w, e.h, e.bps, qp)
+	if err != nil {
+		return err
+	}
+	logf("video: qualità %d (da %d) per stare in %.1f Mbit/s", qp, e.hold.qp, float64(e.bps)/1e6)
+	n.cost = e.cost
+	e.Close()
+	*e = *n
+	return nil
+}
+
+// holdRate keeps an encoder of fixed quality within the bitrate.
+type holdRate struct {
+	qp, next int // in use; wanted, 0 = the same
+	from     time.Time
+	bytes    int
+	calm     int // seconds well below the bitrate
+}
+
+// Quantizers: the lower, the finer.
+const (
+	bestQP  = 24
+	worstQP = 44
+)
+
+// sent counts an encoded image, and once a second decides.
+func (r *holdRate) sent(n, bps int, now time.Time) {
+	if r.from.IsZero() {
+		r.from = now // the first image, whole, does not count
+		return
+	}
+	r.bytes += n
+	d := now.Sub(r.from)
+	// Not waiting for the second to end when it is already spent.
+	if over := float64(r.bytes*8) / float64(bps); d < time.Second && over < 1.3 {
+		return
+	} else if over > 1.3*max(d.Seconds(), 1) {
+		if r.qp < worstQP { // 6 steps halve the bitrate
+			r.next = min(r.qp+4, worstQP)
+			if over > 2.6 {
+				r.next = min(r.qp+8, worstQP)
+			}
+		}
+		r.calm = 0
+	} else if over < 0.4*d.Seconds() {
+		if r.calm++; r.calm >= 8 && r.qp > bestQP {
+			r.next, r.calm = max(r.qp-4, bestQP), 0
+		}
+	} else {
+		r.calm = 0
+	}
+	r.from, r.bytes = now, 0
+}
+
+func (e *gstEncoder) SetBitrate(bps int) {
+	e.bps = bps
+	if gstKinds[e.kind].qp == "" {
+		gst.setArg(e.enc, "bitrate", fmt.Sprint(bps/1000))
+	}
+}
+
+func (e *gstEncoder) Name() string { return gstKinds[e.kind].name }
 
 // Fast tells that 60 images a second leave the processor room for the rest.
 func (e *gstEncoder) Fast() bool { return e.cost > 0 && e.cost < 8*time.Millisecond }

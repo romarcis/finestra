@@ -58,10 +58,14 @@ func openXScreen() (screenGrabber, error) {
 
 func (s *xScreen) Name() string { return "X11" }
 
+// ReadMs is how long a reading took on average since the last call.
+func (s *xScreen) ReadMs() float64 {
+	v := ms(s.spent, s.reads)
+	s.reads, s.spent = 0, 0
+	return v
+}
+
 func (s *xScreen) Close() {
-	if s.reads > 0 {
-		logf("cattura X11: %d letture, %.1f ms l'una", s.reads, ms(s.spent, s.reads))
-	}
 	shm.Detach(s.c.Conn, s.seg)
 	unix.SysvShmDetach(s.mem)
 	s.mem = nil

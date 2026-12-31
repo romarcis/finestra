@@ -363,8 +363,9 @@ type videoStats struct {
 	W       int     `json:"w"`
 	H       int     `json:"h"`
 	FPS     int     `json:"fps"`
-	GrabMs  float64 `json:"grabMs"` // reading the screen, waiting for news included
-	ConvMs  float64 `json:"convMs"` // copy and color conversion, per frame
+	GrabMs  float64 `json:"grabMs"`           // reading the screen, waiting for news included
+	ReadMs  float64 `json:"readMs,omitempty"` // one reading, without waiting (Linux)
+	ConvMs  float64 `json:"convMs"`           // copy and color conversion, per frame
 	EncMs   float64 `json:"encMs"`
 	Mbps    float64 `json:"mbps"`
 	Target  float64 `json:"target"`
@@ -503,6 +504,9 @@ func (s *streamer) stream() error {
 		if d := time.Since(statsAt); d >= time.Second {
 			st.FPS = int(float64(frames)/d.Seconds() + 0.5)
 			st.GrabMs = ms(grab, grabbed)
+			if r, ok := scr.(interface{ ReadMs() float64 }); ok {
+				st.ReadMs = r.ReadMs()
+			}
 			st.ConvMs, st.EncMs = ms(conv, frames), ms(encode, frames)
 			st.Mbps, st.Target = float64(sent*8)/d.Seconds()/1e6, float64(rate)/1e6
 			st.RTTMs = ms(time.Duration(s.rtt.Load()), 1)
