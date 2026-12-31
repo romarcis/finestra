@@ -283,34 +283,34 @@ func TestHoldRate(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { e.Close() }()
-	pix := make([]byte, w*h*3/2)
+	// Prepared before: with the race detector noise takes longer than a frame.
+	var frames [8][]byte
 	rnd := rand.New(rand.NewPCG(1, 2))
-	second := func(noise int) (mbps float64) {
-		n := 0
-		for range 60 {
-			t0 := time.Now()
-			for i := range pix {
-				pix[i] = 128
-				if noise > 0 {
-					pix[i] += byte(rnd.IntN(noise))
-				}
-			}
-			out, err := e.Encode(pix, 0, false)
+	for f := range frames {
+		frames[f] = make([]byte, w*h*3/2)
+		for i := range frames[f] {
+			frames[f][i] = 128 + byte(rnd.IntN(40))
+		}
+	}
+	second := func() float64 {
+		n, start := 0, time.Now()
+		for i := range 60 {
+			out, err := e.Encode(frames[i%len(frames)], 0, false)
 			if err != nil || len(out) == 0 {
 				t.Fatal(len(out), err)
 			}
 			for _, b := range out {
 				n += len(b)
 			}
-			time.Sleep(time.Second/60 - time.Since(t0))
+			time.Sleep(time.Until(start.Add(time.Duration(i+1) * time.Second / 60)))
 		}
-		return float64(n*8) / 1e6
+		return float64(n*8) / time.Since(start).Seconds() / 1e6
 	}
-	first := second(40)
+	first := second()
 	for range 4 {
-		second(40)
+		second()
 	}
-	last := second(40)
+	last := second()
 	t.Logf("da %.1f a %.1f Mbit/s, qualità %d", first, last, e.hold.qp)
 	if last > 1.4*bps/1e6 || e.hold.qp == bestQP {
 		t.Error("il limite non è rispettato")
