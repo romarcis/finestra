@@ -39,4 +39,18 @@ wait_for "visualizzatore collegato" "grep -q 'video: connected' $out/client/fine
 id=$(call $M state | jq -r '.peers[0].id')
 call $M open "{\"id\":\"$id\"}" >/dev/null
 wait_for "video che si vede" "grep -q 'schermo mostrato' $out/main/finestra.log"
-sleep 2
+sleep 1
+# Both share one monitor, so the video films itself. A red window put on top
+# and then closed stays on in the video, and only there: seeing red afterwards
+# means that what is on the monitor is the video.
+powershell -NoProfile -Command "
+Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+\$f=New-Object Windows.Forms.Form -Property @{TopMost=\$true;StartPosition='Manual';FormBorderStyle='None';BackColor='Red'}
+\$f.SetBounds(200,450,300,200); \$f.Show()
+foreach(\$i in 1..20){[Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100}
+\$f.Close(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Seconds 1
+\$i=New-Object Drawing.Bitmap 1,1
+[Drawing.Graphics]::FromImage(\$i).CopyFromScreen(350,550,0,0,\$i.Size)
+\$c=\$i.GetPixel(0,0); Write-Output \"colore: \$c\"
+if(\$c.R -lt 200 -or \$c.G -gt 60){exit 1}
+" && echo "ok: sul monitor c'è il video" || { echo "NON RIUSCITO: sul monitor non c'è il video"; exit 1; }

@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // testEncoder: on Windows the real encoder is what we want to test.
@@ -73,4 +74,19 @@ func TestCapture(t *testing.T) {
 		s.Close()
 	}
 	t.Logf("puntatore: %s", cursorName())
+}
+
+// TestPointer: positions sent by the main computer land where they should.
+func TestPointer(t *testing.T) {
+	w, h := screenSize()
+	for _, f := range [][2]uint16{{32768, 32768}, {0, 0}, {65535, 65535}, {16384, 49152}} {
+		newInjector().MouseAbs(f[0], f[1])
+		time.Sleep(50 * time.Millisecond)
+		var p point
+		pGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+		x, y := int(f[0])*(w-1)/65535, int(f[1])*(h-1)/65535
+		if abs(int(p.x)-x) > 1 || abs(int(p.y)-y) > 1 {
+			t.Errorf("%v: puntatore in %d,%d invece di %d,%d", f, p.x, p.y, x, y)
+		}
+	}
 }
