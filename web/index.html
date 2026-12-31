@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finestra</title>
+<style>
+:root{--bg:#eef3f4;--card:#fff;--soft:#f3f7f8;--line:#d5dfe2;--text:#12242b;--muted:#566b73;--accent:#0b7480;--on:#fff;--tint:#dceff1;--ok:#17814f;--err:#b3261e;--errbg:#fbe9e7;--warnbg:#fcf0d9;--screen:#1b2f37}
+@media (prefers-color-scheme:dark){:root{--bg:#0e181c;--card:#16242a;--soft:#1c2d34;--line:#2d424a;--text:#e6eff2;--muted:#9bb0b8;--accent:#4fc0cd;--on:#06262b;--tint:#16393f;--ok:#5bcf97;--err:#ff9b92;--errbg:#3d1f1c;--warnbg:#3b2f14;--screen:#0a1215}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1000px;margin:0 auto;padding:20px 24px 40px;display:grid;gap:18px}
+header{display:flex;align-items:center;gap:12px}
+header h1{font-size:20px;margin:0;font-weight:650}
+header .me{margin-left:auto;color:var(--muted)}
+.logo{width:32px;height:32px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+h2{font-size:17px;margin:0 0 4px;font-weight:650}
+p{margin:0}.muted{color:var(--muted)}.small{font-size:13.5px}
+.btn{border:1px solid transparent;border-radius:9px;padding:9px 16px;font-weight:600;background:var(--accent);color:var(--on)}
+.btn.alt{background:transparent;border-color:var(--line);color:var(--text)}
+.btn.min{padding:5px 11px;font-size:13.5px}
+.btn:hover{filter:brightness(1.07)}
+.btn:disabled{opacity:.5;cursor:default}
+.note{border-radius:12px;padding:14px 16px;background:var(--errbg)}
+.note.warn{background:var(--warnbg)}
+.note b{display:block}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:18px;align-items:start}
+.stack{display:grid;gap:18px}
+@media(max-width:800px){.cols,.roles{grid-template-columns:1fr!important}}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.role{text-align:left;display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px}
+.role:hover{border-color:var(--accent)}
+.role strong{font-size:18px}
+.role svg{height:84px;width:100%;margin-bottom:8px;color:var(--accent)}
+/* map */
+.map{display:grid;gap:10px;justify-content:center;padding:16px 0;overflow:auto}
+.cell{width:var(--c);aspect-ratio:16/10;border-radius:9px}
+.pc{border:0;background:var(--screen);color:#e6eff2;display:grid;place-content:center;text-align:center;padding:6px;overflow:hidden;font-weight:600;font-size:14px;touch-action:none;cursor:grab}
+.pc span{overflow:hidden;text-overflow:ellipsis;max-width:calc(var(--c) - 12px)}
+.pc small{display:block;font-weight:400;color:#a9bdc5;font-size:12px}
+.pc.main{background:var(--accent);color:var(--on);cursor:default}
+.pc.main small{color:inherit;opacity:.85}
+.pc.off{opacity:.5}
+.pc.live{box-shadow:0 0 0 3px var(--ok)}
+.pc.sel{box-shadow:0 0 0 3px var(--accent)}
+.slot{border:2px dashed transparent;background:none;padding:0;pointer-events:none}
+.picking .slot.free{border-color:var(--line);pointer-events:auto}
+.picking .slot.free:hover,.slot.over{border-color:var(--accent)!important;background:var(--tint)}
+/* code */
+.code{font-size:38px;font-weight:650;letter-spacing:.14em;font-variant-numeric:tabular-nums;margin:10px 0 4px}
+.field{width:100%;border:1px solid var(--line);background:var(--soft);border-radius:9px;padding:10px 12px}
+label.f{display:grid;gap:4px;font-size:13.5px;color:var(--muted)}
+#code{font-size:24px;letter-spacing:.2em;font-variant-numeric:tabular-nums}
+.list{display:grid;gap:8px;margin-top:12px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--soft);border-radius:10px}
+.item .t{flex:1;min-width:0}.item .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.item{border:1px solid transparent;text-align:left;width:100%}button.item:hover,button.item.sel{border-color:var(--accent)}
+.set{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line)}
+.set:first-of-type{border-top:0}
+.set div{flex:1}
+.set input{width:20px;height:20px;accent-color:var(--accent)}
+kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--soft);font:inherit;font-size:13px}
+details summary{cursor:pointer;font-weight:650;font-size:17px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M8 8h7v7H8zM17 8h7v7h-7zM8 17h7v7H8zM17 17h7v7h-7z" fill="var(--on)"/></svg>
+    <h1>Finestra</h1><span class="muted small" id="ver"></span>
+    <span class="me" id="me"></span>
+  </header>
+  <div id="error" class="note" role="alert" hidden><b></b><span></span><div class="row" style="margin-top:10px"><button class="btn min" id="retry">Riprova</button><button class="btn min alt" id="dismiss">Chiudi</button></div></div>
+  <div id="ponte" class="note warn" hidden><b>Ponte è aperto su questo PC</b>Le due app userebbero gli stessi bordi dello schermo. Chiudi o metti in pausa Ponte mentre usi Finestra.</div>
+
+  <section id="choose" hidden>
+    <h2 style="font-size:24px">Che PC è questo?</h2>
+    <p class="muted" style="margin-bottom:16px">Avvia Finestra su tutti i PC e scegli per ciascuno.</p>
+    <div class="roles">
+      <button class="role" data-role="main">
+        <svg viewBox="0 0 200 84" fill="none" stroke="currentColor" stroke-width="3"><rect x="62" y="6" width="76" height="48" rx="5" fill="currentColor"/><path d="M100 54v10M84 64h32"/><rect x="72" y="70" width="42" height="11" rx="3"/><rect x="122" y="68" width="10" height="14" rx="5"/></svg>
+        <strong>PC principale</strong><span class="muted">Usi il suo monitor, il suo mouse e la sua tastiera. Da qui vedi e controlli gli altri.</span></button>
+      <button class="role" data-role="client">
+        <svg viewBox="0 0 200 84" fill="none" stroke="currentColor" stroke-width="3"><rect x="62" y="6" width="76" height="48" rx="5"/><path d="M100 54v10M84 64h32M24 30h28M44 22l8 8-8 8"/></svg>
+        <strong>PC da controllare</strong><span class="muted">Il PC principale ne mostra lo schermo e lo usa a distanza.</span></button>
+    </div>
+  </section>
+
+  <section id="main" class="cols" hidden>
+    <div class="card">
+      <h2>Posizione degli schermi</h2>
+      <p class="muted small" id="maphint"></p>
+      <div class="map" id="map"></div>
+      <div id="picked" class="row" hidden><b id="pname"></b><button class="btn min" id="popen">Mostra ora</button><button class="btn min alt" id="pforget">Rimuovi</button></div>
+    </div>
+    <div class="stack">
+      <div class="card">
+        <h2>Aggiungi un PC</h2>
+        <div id="nocode"><p class="muted small" style="margin-bottom:12px">Crea un codice e scrivilo in Finestra sul PC da controllare.</p><button class="btn" id="newcode">Crea codice</button></div>
+        <div id="hascode"><div class="code" id="codeval"></div><p class="muted small" id="codeleft"></p>
+          <p class="small" style="margin:8px 0 12px">Se l'altro PC non trova questo, scrivi l'indirizzo <b id="addrs"></b></p><button class="btn min alt" id="dropcode">Annulla codice</button></div>
+      </div>
+      <div class="card small"><h2>Tasti</h2>
+        <p style="margin-top:8px"><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Esc</kbd> torna subito a questo PC</p>
+        <p style="margin-top:8px"><kbd>Bloc Scorr</kbd> passa al PC successivo</p></div>
+    </div>
+  </section>
+
+  <section id="client" class="cols" hidden>
+    <div class="card">
+      <div id="paired"><h2 id="cstate"></h2><p class="muted" id="cinfo"></p><div class="row" style="margin-top:14px"><button class="btn alt" id="unpair">Rimuovi abbinamento</button></div></div>
+      <form id="join"><h2>Collega al PC principale</h2><p class="muted small">Sul PC principale premi “Crea codice”, poi scrivilo qui.</p>
+        <div class="list" id="found"></div>
+        <div class="stack" style="gap:12px;margin-top:14px">
+          <label class="f">Indirizzo del PC principale<input class="field" id="addr" placeholder="192.168.1.10" autocomplete="off" spellcheck="false"></label>
+          <label class="f">Codice<input class="field" id="code" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="000000"></label>
+          <button class="btn">Collega</button></div></form>
+    </div>
+    <div class="card small"><h2>Chi controlla questo PC</h2><p class="muted" style="margin-top:6px">Solo il PC principale a cui inserisci il codice. Quando lo usa, in alto compare un avviso: basta muovere il mouse qui per riprenderlo.</p></div>
+  </section>
+
+  <details id="settings" class="card">
+    <summary>Impostazioni</summary>
+    <div style="margin-top:12px">
+      <label class="set"><div><b>Copia e incolla tra i PC</b><p class="muted small">Testi, e file con Ctrl+V fino a 200 MB</p></div><input type="checkbox" id="s-clipboard"></label>
+      <label class="set" id="r-stats"><div><b>Mostra le misure del video</b><p class="muted small">Ritardo, fotogrammi e codifica, sopra lo schermo remoto</p></div><input type="checkbox" id="s-stats"></label>
+      <label class="set"><div><b>Avvia con Windows</b></div><input type="checkbox" id="s-autostart"></label>
+      <div class="set"><div><b>Nome di questo PC</b></div><input class="field" style="width:220px;height:auto" id="s-name" maxlength="60"></div>
+      <div class="set"><div><b>Ruolo</b><p class="muted small">Cambiarlo rimuove gli abbinamenti</p></div><button class="btn min alt" id="s-role">Cambia</button></div>
+      <div class="set"><div><b>Log</b><p class="muted small">Da mandare quando qualcosa non va</p></div><a class="btn min alt" style="text-decoration:none" id="s-log">Scarica</a></div>
+      <div class="set"><div><b id="s-pausel"></b></div><button class="btn min alt" id="s-pause"></button></div>
+      <div class="set"><div><b>Chiudi del tutto</b><p class="muted small">Chiudendo solo la finestra, resta attiva vicino all'orologio</p></div><button class="btn min alt" id="s-quit">Esci</button></div>
+    </div>
+  </details>
+</main>
+<script>
+const token='__TOKEN__', $=id=>document.getElementById(id);
+let S=null, sel=null, drag=null, mapKey='';
+async function api(path,body){
+  const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Finestra-Token':token},body:body&&JSON.stringify(body)});
+  const j=await r.json();
+  if(j.error&&!j.state)return j;
+  if(j.state)draw(j);
+  return j;
+}
+const text=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t};
+const sys={windows:'Windows',linux:'Linux'};
+
+function draw(s){
+  S=s;
+  text('ver',s.version==='dev'?'':s.version); text('me',s.name);
+  $('choose').hidden=s.state!=='choose';
+  $('main').hidden=s.role!=='main'; $('client').hidden=s.role!=='client';
+  $('settings').hidden=s.state==='choose';
+  $('error').hidden=!s.error;
+  $('error').children[0].textContent=s.error; $('error').children[1].textContent=s.errorHelp;
+  $('retry').hidden=s.state!=='error'; $('dismiss').hidden=s.state==='error';
+  $('ponte').hidden=!s.ponte;
+  $('s-clipboard').checked=s.clipboard; $('s-stats').checked=s.showStats; $('s-autostart').checked=s.autostart;
+  $('r-stats').hidden=s.role!=='main';
+  if(document.activeElement!==$('s-name'))$('s-name').value=s.name;
+  const paused=s.state==='paused';
+  text('s-pausel',paused?'In pausa':'Metti in pausa'); text('s-pause',paused?'Riprendi':'Pausa');
+  if(s.role==='main')drawMain(s); if(s.role==='client')drawClient(s);
+}
+function drawMain(s){
+  $('nocode').hidden=!!s.code; $('hascode').hidden=!s.code;
+  text('codeval',s.code.slice(0,3)+' '+s.code.slice(3));
+  text('codeleft',`Vale per un solo PC, ancora ${Math.floor(s.codeLeft/60)}:${String(s.codeLeft%60).padStart(2,'0')}`);
+  text('addrs',(s.addrs||[]).slice(0,2).join(' o '));
+  text('maphint',!s.peers.length?'Qui compariranno i PC collegati.':sel?'Scegli la nuova posizione.':'Trascina un PC accanto a questo, sul lato da cui vuoi passare.');
+  if(sel&&!s.peers.some(p=>p.id===sel))sel=null;
+  $('picked').hidden=!sel;
+  if(sel){const p=s.peers.find(p=>p.id===sel);text('pname',p.name);$('popen').disabled=!p.online}
+  if(!drag)drawMap(s);
+}
+function drawMap(s){
+  const key=JSON.stringify([s.layout,s.peers,s.target,s.name,sel]);
+  if(key===mapKey)return; mapKey=key;
+  const map=$('map'), cells=Object.entries(s.layout), xs=cells.map(c=>c[1].x), ys=cells.map(c=>c[1].y);
+  const x0=Math.min(...xs)-1,x1=Math.max(...xs)+1,y0=Math.min(...ys)-1,y1=Math.max(...ys)+1,n=x1-x0+1;
+  map.style.setProperty('--c',Math.max(84,Math.min(150,Math.floor(560/n)))+'px');
+  map.style.gridTemplateColumns=`repeat(${n},var(--c))`;
+  map.classList.toggle('picking',!!sel);
+  map.replaceChildren();
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const hit=cells.find(c=>c[1].x===x&&c[1].y===y), b=document.createElement('button');
+    b.dataset.x=x;b.dataset.y=y;
+    if(!hit){
+      const near=cells.some(([id,c])=>id!==sel&&Math.abs(c.x-x)+Math.abs(c.y-y)===1);
+      b.className='cell slot'+(near?' free':'');b.tabIndex=near&&sel?0:-1;b.setAttribute('aria-label','Sposta qui');
+      b.onclick=()=>move(sel,x,y);
+    }else{
+      const [id]=hit, me=id===s.id, p=s.peers.find(p=>p.id===id);
+      b.className='cell pc'+(me?' main':'')+(p&&!p.online?' off':'')+(id===s.target?' live':'')+(id===sel?' sel':'');
+      const t=document.createElement('span'), i=document.createElement('small');
+      t.textContent=me?s.name:p?p.name:'?'; i.textContent=me?'questo PC':p&&!p.online?'non collegato':sys[p&&p.os]||'';
+      t.append(i);b.append(t);
+      if(!me){b.onclick=()=>{sel=sel===id?null:id;draw(S)};b.onpointerdown=e=>start(e,b,id)}
+    }
+    map.append(b);
+  }
+}
+async function move(id,x,y){if(!id)return;sel=null;mapKey='';const j=await api('layout',{id,x:String(x),y:String(y)});if(j.error)draw(S)}
+function start(e,b,id){
+  const x=e.clientX,y=e.clientY;let over=null;
+  const mv=e=>{
+    if(!drag){if(Math.hypot(e.clientX-x,e.clientY-y)<6)return;drag=id;$('map').classList.add('picking');b.style.zIndex=5;b.style.position='relative';b.style.pointerEvents='none'}
+    b.style.transform=`translate(${e.clientX-x}px,${e.clientY-y}px)`;
+    over?.classList.remove('over');
+    over=document.elementFromPoint(e.clientX,e.clientY)?.closest('.slot.free,.pc:not(.main)');
+    over?.classList.add('over');
+  };
+  const up=()=>{
+    removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);
+    if(!drag)return;
+    b.onclick=null;drag=null;mapKey='';
+    if(over)move(id,+over.dataset.x,+over.dataset.y);else setTimeout(()=>draw(S));
+  };
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up);
+}
+let foundKey='', target={};
+function drawClient(s){
+  const p=s.peers[0];
+  $('paired').hidden=!p; $('join').hidden=!!p;
+  if(p){
+    text('cstate',s.state==='controlled'?p.name+' sta usando questo PC':p.online?'Collegato a '+p.name:'Cerco '+p.name+'…');
+    text('cinfo',p.online?'Puoi chiudere questa finestra: il collegamento resta attivo.':'Si ricollega da solo appena il PC principale è acceso con Finestra aperta.');
+  }
+  const key=JSON.stringify([s.found.map(f=>[f.id,f.name,f.addr]),target.id]);
+  if(key===foundKey)return; foundKey=key;
+  $('found').replaceChildren(...s.found.map(f=>{
+    const b=document.createElement('button');b.type='button';b.className='item'+(f.id===target.id?' sel':'');
+    const t=document.createElement('span');t.className='t';const n=document.createElement('b');n.textContent=f.name;
+    const a=document.createElement('span');a.className='muted small';a.textContent=f.addr;t.append(n,a);b.append(t);
+    b.onclick=()=>{target=f;$('addr').value=f.addr;$('code').focus();draw(S)};
+    return b}));
+  if(s.found.length===1&&!$('addr').value){target=s.found[0];$('addr').value=target.addr;foundKey=''}
+}
+document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>api('role',{role:b.dataset.role}));
+$('newcode').onclick=()=>api('code',{on:'1'}); $('dropcode').onclick=()=>api('code',{on:'0'});
+$('popen').onclick=()=>{const id=sel;sel=null;api('open',{id})};
+$('pforget').onclick=()=>{if(confirm('Rimuovere questo PC? Per ricollegarlo servirà un nuovo codice.'))api('forget',{id:sel})};
+$('unpair').onclick=()=>{if(confirm('Rimuovere l\'abbinamento con il PC principale?'))api('forget',{id:S.peers[0].id})};
+$('join').onsubmit=e=>{e.preventDefault();const addr=$('addr').value.trim(),code=$('code').value.replace(/\D/g,'');
+  if(!addr)return $('addr').focus();if(code.length!==6)return $('code').focus();
+  api('connect',{id:target.addr===addr?target.id:'',addr,code});$('code').value=''};
+$('retry').onclick=()=>api('pause',{on:'0'}); $('dismiss').onclick=()=>api('clearerror',{});
+for(const k of ['clipboard','stats','autostart'])$('s-'+k).onchange=e=>api(k,{on:e.target.checked?'1':'0'});
+$('s-name').onchange=e=>api('name',{name:e.target.value});
+$('s-role').onclick=()=>{if(confirm('Cambiare ruolo? Gli abbinamenti di questo PC verranno rimossi.'))api('role',{role:''})};
+$('s-pause').onclick=()=>api('pause',{on:S.state==='paused'?'0':'1'});
+$('s-quit').onclick=()=>api('quit',{}); $('s-log').href='/log?t='+token;
+const tick=()=>api('state').catch(()=>{}); tick(); setInterval(tick,1000);
+</script>
+</body>
+</html>

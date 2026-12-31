@@ -1,0 +1,67 @@
+# Tests Finestra on Linux and on Windows, with the real capture, encoder,
+# browser and program, and keeps Finestra.exe among the run's artifacts.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet . && go test -race -count=1 .
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Finestra
+          path: dist/Finestra.exe
+      - name: Tests
+        run: go test -count=1 -v .
+      - name: Video in Edge
+        if: always()
+        env:
+          FINESTRA_BROWSER: C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe
+          PLAYWRIGHT: playwright-core
+        run: |
+          mkdir -p out
+          npm install --no-save --no-package-lock --silent playwright-core
+          FINESTRA_SHOT="$(cygpath -w "$PWD/out/colori.png")" go test -count=1 -v -run TestViewer .
+          FINESTRA_REAL_SCREEN=1 FINESTRA_SHOT="$(cygpath -w "$PWD/out/reale.png")" go test -count=1 -v -run TestViewer .
+      - name: Two Finestra.exe
+        if: always()
+        run: bash testdata/smoke.sh out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prove
+          path: |
+            out/*.png
+            out/*/finestra.log

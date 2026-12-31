@@ -1,0 +1,40 @@
+#!/bin/bash
+# Runs two real Finestra.exe on one Windows computer: pairs them, opens the
+# client on the main one and takes a picture of the monitor. Git Bash.
+set -eu
+out=${1:-out}; mkdir -p "$out"
+exe=dist/Finestra.exe
+call() { # dir port path [json]
+  local tok; tok=$(jq -r .ui_token "$1/config.json")
+  curl -sf -H "X-Finestra-Token: $tok" ${4:+-d "$4"} "http://127.0.0.1:$2/api/$3"
+}
+wait_for() { # what, command
+  for _ in $(seq 60); do if eval "$2"; then echo "ok: $1"; return; fi; sleep 0.5; done
+  echo "NON RIUSCITO: $1"; return 1
+}
+export PATH="$PATH"
+FINESTRA_DIR=$(cygpath -w "$PWD/$out/main") FINESTRA_UI_PORT=24911 $exe --background & A=$!
+FINESTRA_DIR=$(cygpath -w "$PWD/$out/client") FINESTRA_UI_PORT=24912 $exe --background & B=$!
+finish() {
+  code=$?
+  powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i=New-Object Drawing.Bitmap \$b.Width,\$b.Height; [Drawing.Graphics]::FromImage(\$i).CopyFromScreen(0,0,0,0,\$i.Size); \$i.Save('$(cygpath -w "$PWD/$out/schermo.png")')" || true
+  echo "--- principale"; cat "$out/main/finestra.log" || true
+  echo "--- client"; cat "$out/client/finestra.log" || true
+  kill $A $B 2>/dev/null || true
+  exit $code
+}
+trap finish EXIT
+M="$out/main 24911"; C="$out/client 24912"
+wait_for "avvio" "call $M state >/dev/null && call $C state >/dev/null"
+call $M role '{"role":"main"}' >/dev/null
+call $C role '{"role":"client"}' >/dev/null
+call $M stats '{"on":"1"}' >/dev/null
+code=$(call $M code '{"on":"1"}' | jq -r .code)
+wait_for "client pronto" "call $C state | jq -e '.state==\"ready\"' >/dev/null"
+call $C connect "{\"id\":\"\",\"addr\":\"127.0.0.1\",\"code\":\"$code\"}" >/dev/null
+wait_for "abbinati" "call $M state | jq -e '.peers[0].online' >/dev/null"
+wait_for "visualizzatore collegato" "grep -q 'video: connected' $out/client/finestra.log"
+id=$(call $M state | jq -r '.peers[0].id')
+call $M open "{\"id\":\"$id\"}" >/dev/null
+wait_for "video che si vede" "grep -q 'fps' <(grep visualizzatore: $out/main/finestra.log)"
+sleep 2

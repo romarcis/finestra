@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Finestra – schermo remoto</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font:15px/1.45 "Segoe UI",system-ui,sans-serif;color:#eaf2f6;user-select:none}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;visibility:hidden}
+video.on{visibility:visible}
+#wait{position:absolute;inset:0;display:none;place-content:center;justify-items:center;gap:6px;background:#0c1519}
+#wait.on{display:grid}
+#wait b{font-size:24px;font-weight:600}
+#wait span{color:#9db2bb}
+#blocked{position:absolute;left:50%;bottom:32px;transform:translateX(-50%);max-width:640px;padding:12px 18px;border-radius:10px;background:#7a3d05;display:none}
+#blocked.on{display:block}
+#stats{position:absolute;right:12px;top:12px;padding:10px 14px;border-radius:8px;background:rgba(6,14,18,.82);font:12.5px/1.55 Consolas,ui-monospace,monospace;white-space:pre;display:none}
+#stats.on{display:block}
+</style>
+</head>
+<body>
+<div id="wait"><b id="name"></b><span id="why">Apro lo schermo…</span></div>
+<div id="blocked"></div>
+<div id="stats"></div>
+<script>
+const token='__TOKEN__', $=id=>document.getElementById(id), peers=new Map();
+let shown=null, showStats=false, waitTimer=0;
+const post=(path,body)=>fetch(path,{method:'POST',headers:{'X-Finestra-Token':token},body:JSON.stringify(body)}).catch(()=>{});
+const log=text=>post('/api/view/log',{text});
+
+function peer(id){
+  let p=peers.get(id);
+  if(!p){
+    const v=document.createElement('video');
+    v.muted=v.autoplay=v.playsInline=true; v.disablePictureInPicture=true;
+    document.body.prepend(v);
+    p={v,pc:null,cursor:'default',blocked:'',remote:null,seen:0,last:null};
+    peers.set(id,p);
+  }
+  return p;
+}
+
+async function offer(e){
+  const p=peer(e.id);
+  if(p.pc)p.pc.close();
+  const pc=p.pc=new RTCPeerConnection();
+  p.last=null;
+  pc.ontrack=ev=>{
+    // As soon as possible: a screen in use is not a film.
+    if('jitterBufferTarget' in ev.receiver)ev.receiver.jitterBufferTarget=0;
+    if('playoutDelayHint' in ev.receiver)ev.receiver.playoutDelayHint=0;
+    ev.track.contentHint='detail';
+    p.v.srcObject=new MediaStream([ev.track]);
+    p.v.play().catch(()=>{});
+    const frame=()=>{
+      if(p.pc!==pc)return;
+      p.seen=performance.now();
+      if(shown===e.id)uncover();
+      p.v.requestVideoFrameCallback(frame);
+    };
+    p.v.requestVideoFrameCallback(frame);
+  };
+  pc.onconnectionstatechange=()=>log((e.name||'')+': '+pc.connectionState);
+  await pc.setRemoteDescription({type:'offer',sdp:e.sdp});
+  await pc.setLocalDescription(await pc.createAnswer());
+  if(pc.iceGatheringState!=='complete')await new Promise(done=>{
+    pc.addEventListener('icegatheringstatechange',()=>pc.iceGatheringState==='complete'&&done());
+    setTimeout(done,2000);
+  });
+  if(p.pc===pc)await post('/api/view/answer',{id:e.id,gen:String(e.gen),sdp:pc.localDescription.sdp});
+}
+
+// Until the first new image arrives the old one stays hidden: it would look
+// like the present.
+function uncover(){
+  clearTimeout(waitTimer);
+  $('wait').classList.remove('on');
+  for(const [id,p] of peers)p.v.classList.toggle('on',id===shown);
+}
+function show(e){
+  shown=e.id;
+  const p=peer(e.id);
+  for(const q of peers.values())q.v.classList.remove('on');
+  $('name').textContent=e.name||'';
+  $('why').textContent='Apro lo schermo…';
+  $('wait').classList.add('on');
+  clearTimeout(waitTimer);
+  waitTimer=setTimeout(()=>{$('why').textContent='Lo schermo non arriva. Ctrl + Alt + Esc per tornare a questo PC.';log((e.name||'')+': nessuna immagine dopo 5 secondi')},5000);
+  dress(p);
+}
+function dress(p){
+  document.body.style.cursor=p.cursor;
+  $('blocked').textContent=p.blocked?'Il PC non accetta mouse e tastiera: '+p.blocked:'';
+  $('blocked').classList.toggle('on',!!p.blocked);
+}
+
+async function measure(){
+  const p=peers.get(shown);
+  $('stats').classList.toggle('on',showStats&&!!p);
+  if(!showStats||!p||!p.pc)return;
+  let r;
+  (await p.pc.getStats()).forEach(s=>{if(s.type==='inbound-rtp'&&s.kind==='video')r=s});
+  if(!r)return;
+  const o=p.last||r, d=(k,n)=>{const c=(r[n]||0)-(o[n]||0);return c>0?((r[k]||0)-(o[k]||0))/c*1000:0};
+  const c=p.remote||{}, buf=d('jitterBufferDelay','jitterBufferEmittedCount'), dec=d('totalDecodeTime','framesDecoded');
+  const total=(c.convMs||0)+(c.encMs||0)+(c.rttMs||0)/2+buf+dec;
+  p.last=r;
+  const f=v=>(v||0).toFixed(1).padStart(6)+' ms';
+  $('stats').textContent=
+`${r.frameWidth||0}×${r.frameHeight||0}  ${Math.round(r.framesPerSecond||0)} fps  ${(c.mbps||0).toFixed(1)}/${(c.target||0).toFixed(1)} Mbit/s
+cattura ${c.capture||'?'} · ${c.encoder||'?'}
+copia e colori ${f(c.convMs)}
+codifica       ${f(c.encMs)}
+rete (metà RTT)${f((c.rttMs||0)/2)}
+attesa         ${f(buf)}
+decodifica     ${f(dec)}
+ritardo stimato${f(total)}
+persi ${r.packetsLost||0}  scartati ${r.framesDropped||0}`;
+  if(r.framesDecoded!==o.framesDecoded&&Date.now()-(p.logged||0)>10000){p.logged=Date.now();log($('stats').textContent)}
+}
+setInterval(measure,1000);
+
+const handlers={
+  offer:e=>offer(e).catch(x=>log('offerta: '+x)),
+  show,
+  hide:()=>{shown=null;clearTimeout(waitTimer);measure()},
+  cursor:e=>{const p=peer(e.id);p.cursor=e.name;if(shown===e.id)dress(p)},
+  blocked:e=>{const p=peer(e.id);p.blocked=e.name||'';if(shown===e.id)dress(p)},
+  stats:e=>{peer(e.id).remote=e.stats},
+  options:e=>{showStats=!!e.on;measure()},
+  gone:e=>{const p=peers.get(e.id);if(p){if(p.pc)p.pc.close();p.pc=null;p.v.remove();peers.delete(e.id)}},
+};
+new EventSource('/view/events?t='+token).onmessage=m=>{const e=JSON.parse(m.data);handlers[e.type]?.(e)};
+</script>
+</body>
+</html>
