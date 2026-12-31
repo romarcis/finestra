@@ -4,12 +4,16 @@ go 1.26.0
 
 require (
 	filippo.io/cpace v0.0.0-20210101143347-24d601e2e469
+	github.com/ebitengine/purego v0.11.3
+	github.com/godbus/dbus/v5 v5.1.0
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
+	github.com/jezek/xgb v1.3.1
 	github.com/pion/ice/v4 v4.4.11
 	github.com/pion/interceptor v0.1.54
 	github.com/pion/rtcp v1.2.21
 	github.com/pion/rtp v1.10.6
 	github.com/pion/webrtc/v4 v4.2.32
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -30,6 +34,5 @@ require (
 	github.com/wlynxg/anet v0.0.5 // indirect
 	golang.org/x/crypto v0.48.0 // indirect
 	golang.org/x/net v0.50.0 // indirect
-	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 )

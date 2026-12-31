@@ -38,5 +38,5 @@ jobs:
       - run: ./build.sh
       - name: Publish
         run: |
-          gh release create "v$VERSION" dist/Finestra.exe --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" dist/Finestra.exe dist/finestra-linux-x64 --target "$GITHUB_SHA" \
             --title "Finestra $VERSION" --generate-notes

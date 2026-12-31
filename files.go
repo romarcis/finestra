@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -17,7 +18,7 @@ const (
 	fileChunk = 256 << 10
 )
 
-// fileClipboard is a clipboard that can also hold files (Windows).
+// fileClipboard is a clipboard that can also hold files.
 type fileClipboard interface {
 	// Files returns the files on the clipboard; changed is false when the
 	// clipboard did not change since the last call (paths is empty when it
@@ -130,7 +131,14 @@ type inbox struct {
 	total int64
 }
 
-func inboxDir() string { return filepath.Join(os.TempDir(), "Finestra", "incoming") }
+func inboxDir() string {
+	if runtime.GOOS != "windows" { // there the temporary folder is everyone's
+		if d, err := os.UserCacheDir(); err == nil {
+			return filepath.Join(d, "Finestra", "incoming")
+		}
+	}
+	return filepath.Join(os.TempDir(), "Finestra", "incoming")
+}
 
 func (c *clipSync) receivedFiles(in *inbox, msg []byte) {
 	r := &rbuf{b: msg[1:]}

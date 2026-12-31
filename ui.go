@@ -18,6 +18,7 @@ type uiState struct {
 	status
 	Autostart bool   `json:"autostart"`
 	Update    string `json:"update"` // newer version on GitHub
+	OS        string `json:"os"`
 }
 
 func exit() { os.Exit(0) }
@@ -75,7 +76,7 @@ func serveUI(ln net.Listener, app *App) error {
 	}
 	ok := map[string]string{"ok": "1"}
 	state := func() any {
-		return uiState{status: app.status(), Autostart: autostartEnabled(), Update: updateAvailable()}
+		return uiState{status: app.status(), Autostart: autostartEnabled(), Update: updateAvailable(), OS: thisOS()}
 	}
 	api("GET /api/state", func(map[string]string) any { return state() })
 	api("POST /api/role", func(b map[string]string) any { app.setRole(b["role"]); return state() })

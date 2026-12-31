@@ -93,7 +93,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
 
   <section id="choose" hidden>
     <h2 style="font-size:24px">Che PC è questo?</h2>
-    <p class="muted" style="margin-bottom:16px">Avvia Finestra su tutti i PC e scegli per ciascuno.</p>
+    <p class="muted" style="margin-bottom:16px" id="rolehint">Avvia Finestra su tutti i PC e scegli per ciascuno.</p>
     <div class="roles">
       <button class="role" data-role="main">
         <svg viewBox="0 0 200 84" fill="none" stroke="currentColor" stroke-width="3"><rect x="62" y="6" width="76" height="48" rx="5" fill="currentColor"/><path d="M100 54v10M84 64h32"/><rect x="72" y="70" width="42" height="11" rx="3"/><rect x="122" y="68" width="10" height="14" rx="5"/></svg>
@@ -142,7 +142,7 @@ kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;paddi
     <div class="card">
       <label class="set"><div><b>Copia e incolla tra i PC</b><p class="muted small">Testi, e file con Ctrl+V fino a 200 MB</p></div><input type="checkbox" id="s-clipboard"></label>
       <label class="set" id="r-stats"><div><b>Mostra le misure del video</b><p class="muted small">Ritardo, fotogrammi e codifica, sopra lo schermo remoto</p></div><input type="checkbox" id="s-stats"></label>
-      <label class="set"><div><b>Avvia con Windows</b></div><input type="checkbox" id="s-autostart"></label>
+      <label class="set"><div><b>Avvia con il computer</b></div><input type="checkbox" id="s-autostart"></label>
       <div class="set"><div><b>Nome di questo PC</b></div><input class="field" style="width:220px;height:auto" id="s-name" maxlength="60"></div>
       <div class="set"><div><b>Ruolo</b><p class="muted small">Cambiarlo rimuove gli abbinamenti</p></div><button class="btn min alt" id="s-role">Cambia</button></div>
       <div class="set"><div><b>Versione</b><p class="muted small" id="s-ver"></p></div><button class="btn min alt" id="s-check">Cerca aggiornamenti</button></div>
@@ -172,6 +172,9 @@ function draw(s){
   $('choose').hidden=s.state!=='choose';
   if(s.state==='choose')settings=false; // no settings before the role
   $('main').hidden=settings||s.role!=='main'; $('client').hidden=settings||s.role!=='client';
+  const linux=s.os==='linux';
+  document.querySelector('[data-role=main]').hidden=linux;
+  if(linux)text('rolehint','Per ora il PC principale deve avere Windows: questo può essere controllato.');
   $('settings').hidden=!settings; $('gear').hidden=s.state==='choose'; $('gear').setAttribute('aria-pressed',settings);
   $('paused').hidden=s.state!=='paused';
   $('error').hidden=!s.error;

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -101,7 +102,11 @@ func TestViewer(t *testing.T) {
 		t.Fatal("nessuna immagine")
 	}
 	if real {
-		if !strings.Contains(out.Stats, "DXGI") {
+		if runtime.GOOS == "linux" {
+			if c := out.Colors[0]; abs(c[0]-40)+abs(c[1]-160)+abs(c[2]-60) > 25 {
+				t.Errorf("colore dello schermo: %v", c)
+			}
+		} else if !strings.Contains(out.Stats, "DXGI") {
 			t.Error("la cattura non è tornata veloce")
 		}
 		return

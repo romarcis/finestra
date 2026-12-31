@@ -27,7 +27,8 @@ var (
 	startNew    = func(exe string) error { return exec.Command(exe, "--after-update").Start() }
 )
 
-const assetName = "Finestra.exe"
+// assetName is the release file for this system, as built by build.sh.
+var assetName = map[string]string{"windows": "Finestra.exe", "linux": "finestra-linux-x64"}[runtime.GOOS]
 
 type release struct{ version, url, sha256 string }
 
@@ -59,7 +60,7 @@ func newer(a, b string) bool {
 
 // watchUpdates checks GitHub soon after start and then every few hours.
 func watchUpdates() {
-	if version == "dev" || runtime.GOOS != "windows" {
+	if version == "dev" || assetName == "" {
 		return
 	}
 	time.Sleep(10 * time.Second)

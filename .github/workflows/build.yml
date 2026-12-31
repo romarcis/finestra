@@ -24,7 +24,31 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go vet . && go test -race -count=1 .
+      - name: Install a virtual display and GStreamer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb x11-xserver-utils xclip \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly
+          npm install --no-save --no-package-lock --silent playwright-core
+          Xvfb :77 -screen 0 1280x800x24 &
+          echo DISPLAY=:77 >> "$GITHUB_ENV"
+      - run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Finestra-linux
+          path: dist/finestra-linux-x64
+      - name: Tests
+        env:
+          FINESTRA_TEST_X: 1
+        run: go vet . && go test -race -count=1 -v . 2>&1 | grep -v '^20'
+      - name: Video in Chrome
+        env:
+          FINESTRA_TEST_X: 1
+          FINESTRA_BROWSER: /usr/bin/google-chrome
+          PLAYWRIGHT: playwright-core
+        run: |
+          go test -count=1 -v -run TestViewer .
+          FINESTRA_REAL_SCREEN=1 go test -count=1 -v -run TestViewer .
 
   windows:
     runs-on: windows-latest

@@ -33,7 +33,7 @@ func TestUpdate(t *testing.T) {
 			return
 		}
 		w.WriteHeader(status)
-		fmt.Fprintf(w, `{"tag_name":%q,"assets":[{"name":"altro.txt","browser_download_url":"x"},{"name":"Finestra.exe","browser_download_url":"%s/exe","digest":%q}]}`, tag, srv.URL, digest)
+		fmt.Fprintf(w, `{"tag_name":%q,"assets":[{"name":"altro.txt","browser_download_url":"x"},{"name":%q,"browser_download_url":"%s/exe","digest":%q}]}`, tag, assetName, srv.URL, digest)
 	}))
 	defer srv.Close()
 	exe := filepath.Join(t.TempDir(), "Finestra.exe")
