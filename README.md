@@ -36,6 +36,14 @@ protected your PC": *More info* → *Run anyway*.
 Do not use it together with Ponte on the same computer: both would react to
 the screen edges.
 
+## Updates
+
+Finestra checks this repository's releases every few hours; *Impostazioni* →
+**Cerca aggiornamenti** does it at once. **Aggiorna e riavvia** downloads the new
+`Finestra.exe`, compares it with the SHA-256 digest GitHub publishes, and
+restarts. The release needs a tag like `v0.1.2`, a file named `Finestra.exe`,
+and must not be marked as a pre-release.
+
 ## Current limits
 
 - The lock screen, administrator prompts and programs run as administrator are
@@ -77,6 +85,7 @@ FINESTRA_BROWSER=/path/to/chromium go test -run TestViewer -v .   # the whole vi
 | `view.go`, `web/view.html` | the viewer, a WebView2 page over the whole monitor |
 | `crypto.go`, `proto.go` | encrypted connection and messages |
 | `layout.go` | the screen map |
+| `update.go` | updates from the GitHub releases |
 | `clip*.go`, `files.go` | copied text and files |
 | `input_windows.go` | low-level hooks and `SendInput` |
 | `gui_windows.go`, `ui.go`, `web/index.html` | window, notification area icon, page and its API |

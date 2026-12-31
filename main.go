@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"time"
 )
 
 func itoa(n int) string { return strconv.Itoa(n) }
@@ -43,11 +44,13 @@ func setupLog() {
 }
 
 func main() {
-	background := false
+	background, afterUpdate := false, false
 	for _, a := range os.Args[1:] {
 		switch a {
 		case "--background", "-b":
 			background = true
+		case "--after-update":
+			afterUpdate = true
 		case "--version", "-v":
 			fmt.Println("Finestra", version)
 			return
@@ -56,6 +59,11 @@ func main() {
 	app := newApp()
 	url := fmt.Sprintf("http://127.0.0.1:%d/?t=%s", uiPort(), app.cfg.UIToken)
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", uiPort()))
+	// After an update the old Finestra is still closing: wait for it.
+	for i := 0; err != nil && afterUpdate && i < 50; i++ {
+		time.Sleep(200 * time.Millisecond)
+		ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", uiPort()))
+	}
 	if err != nil {
 		showExisting(app.cfg.UIToken) // already running: just show its window
 		return
@@ -64,7 +72,9 @@ func main() {
 	// of the one already running.
 	setupLog()
 	logf("Finestra %s (%s/%s)", version, runtime.GOOS, runtime.GOARCH)
+	cleanupUpdate()
 	go app.watchPonte()
+	go watchUpdates()
 	go serveUI(ln, app)
 	app.start()
 	runShell(app, url, !background)

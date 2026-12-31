@@ -16,7 +16,8 @@ var webFS embed.FS
 
 type uiState struct {
 	status
-	Autostart bool `json:"autostart"`
+	Autostart bool   `json:"autostart"`
+	Update    string `json:"update"` // newer version on GitHub
 }
 
 func exit() { os.Exit(0) }
@@ -73,7 +74,9 @@ func serveUI(ln net.Listener, app *App) error {
 		})
 	}
 	ok := map[string]string{"ok": "1"}
-	state := func() any { return uiState{status: app.status(), Autostart: autostartEnabled()} }
+	state := func() any {
+		return uiState{status: app.status(), Autostart: autostartEnabled(), Update: updateAvailable()}
+	}
 	api("GET /api/state", func(map[string]string) any { return state() })
 	api("POST /api/role", func(b map[string]string) any { app.setRole(b["role"]); return state() })
 	api("POST /api/code", func(b map[string]string) any { app.showCode(b["on"] == "1"); return state() })
@@ -127,6 +130,21 @@ func serveUI(ln net.Listener, app *App) error {
 		return state()
 	})
 	api("POST /api/show", func(map[string]string) any { showWindow(); return ok })
+	api("POST /api/checkupdate", func(map[string]string) any {
+		if err := checkUpdate(); err != nil {
+			logf("controllo aggiornamenti: %v", err)
+			return map[string]string{"error": err.Error()}
+		}
+		return state()
+	})
+	api("POST /api/update", func(map[string]string) any {
+		if err := applyUpdate(); err != nil {
+			logf("aggiornamento non riuscito: %v", err)
+			return map[string]string{"error": err.Error()}
+		}
+		time.AfterFunc(500*time.Millisecond, func() { quitApp(app) })
+		return ok
+	})
 	api("POST /api/quit", func(map[string]string) any {
 		time.AfterFunc(200*time.Millisecond, func() { quitApp(app) })
 		return ok

@@ -27,6 +27,7 @@ p{margin:0}.muted{color:var(--muted)}.small{font-size:13.5px}
 .btn:disabled{opacity:.5;cursor:default}
 .note{border-radius:12px;padding:14px 16px;background:var(--errbg)}
 .note.warn{background:var(--warnbg)}
+.note.new{background:var(--tint)}
 .note b{display:block}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,1fr);gap:18px;align-items:start}
@@ -78,6 +79,8 @@ details summary{cursor:pointer;font-weight:650;font-size:17px}
   </header>
   <div id="error" class="note" role="alert" hidden><b></b><span></span><div class="row" style="margin-top:10px"><button class="btn min" id="retry">Riprova</button><button class="btn min alt" id="dismiss">Chiudi</button></div></div>
   <div id="ponte" class="note warn" hidden><b>Ponte è aperto su questo PC</b>Le due app userebbero gli stessi bordi dello schermo. Chiudi o metti in pausa Ponte mentre usi Finestra.</div>
+
+  <div id="update" class="note new" role="status" hidden><b id="uptitle"></b><span id="uptext"></span><div class="row" style="margin-top:10px"><button class="btn min" id="doupdate">Aggiorna e riavvia</button></div></div>
 
   <section id="choose" hidden>
     <h2 style="font-size:24px">Che PC è questo?</h2>
@@ -133,6 +136,7 @@ details summary{cursor:pointer;font-weight:650;font-size:17px}
       <label class="set"><div><b>Avvia con Windows</b></div><input type="checkbox" id="s-autostart"></label>
       <div class="set"><div><b>Nome di questo PC</b></div><input class="field" style="width:220px;height:auto" id="s-name" maxlength="60"></div>
       <div class="set"><div><b>Ruolo</b><p class="muted small">Cambiarlo rimuove gli abbinamenti</p></div><button class="btn min alt" id="s-role">Cambia</button></div>
+      <div class="set"><div><b>Versione</b><p class="muted small" id="s-ver"></p></div><button class="btn min alt" id="s-check">Cerca aggiornamenti</button></div>
       <div class="set"><div><b>Log</b><p class="muted small">Da mandare quando qualcosa non va</p></div><a class="btn min alt" style="text-decoration:none" id="s-log">Scarica</a></div>
       <div class="set"><div><b id="s-pausel"></b></div><button class="btn min alt" id="s-pause"></button></div>
       <div class="set"><div><b>Chiudi del tutto</b><p class="muted small">Chiudendo solo la finestra, resta attiva vicino all'orologio</p></div><button class="btn min alt" id="s-quit">Esci</button></div>
@@ -141,6 +145,7 @@ details summary{cursor:pointer;font-weight:650;font-size:17px}
 </main>
 <script>
 const token='__TOKEN__', $=id=>document.getElementById(id);
+let updating=false, checked=false;
 let S=null, sel=null, drag=null, mapKey='';
 async function api(path,body){
   const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Finestra-Token':token},body:body&&JSON.stringify(body)});
@@ -162,6 +167,9 @@ function draw(s){
   $('error').children[0].textContent=s.error; $('error').children[1].textContent=s.errorHelp;
   $('retry').hidden=s.state!=='error'; $('dismiss').hidden=s.state==='error';
   $('ponte').hidden=!s.ponte;
+  $('update').hidden=!s.update;
+  if(!updating){text('uptitle','È disponibile Finestra '+s.update);text('uptext',`Questo PC ha la versione ${s.version}. Finestra si riavvia da sola in pochi secondi; aggiorna anche gli altri PC.`)}
+  if(!checked)text('s-ver',s.version);
   $('s-clipboard').checked=s.clipboard; $('s-stats').checked=s.showStats; $('s-autostart').checked=s.autostart;
   $('r-stats').hidden=s.role!=='main';
   if(document.activeElement!==$('s-name'))$('s-name').value=s.name;
@@ -255,6 +263,17 @@ $('retry').onclick=()=>api('pause',{on:'0'}); $('dismiss').onclick=()=>api('clea
 for(const k of ['clipboard','stats','autostart'])$('s-'+k).onchange=e=>api(k,{on:e.target.checked?'1':'0'});
 $('s-name').onchange=e=>api('name',{name:e.target.value});
 $('s-role').onclick=()=>{if(confirm('Cambiare ruolo? Gli abbinamenti di questo PC verranno rimossi.'))api('role',{role:''})};
+$('s-check').onclick=async e=>{
+  const b=e.target;b.disabled=true;checked=true;text('s-ver','Controllo…');
+  const r=await api('checkupdate',{}).catch(()=>({error:'Finestra non risponde'}));
+  text('s-ver',r.error?'Controllo non riuscito: '+r.error:r.update?'È disponibile la '+r.update+': la trovi in alto':S.version+', è la più recente');
+  b.disabled=false;
+};
+$('doupdate').onclick=async e=>{
+  const b=e.target;b.disabled=updating=true;text('uptext','Scarico…');
+  const r=await api('update',{}).catch(()=>({error:'Finestra non risponde'}));
+  if(r.error){text('uptext','Aggiornamento non riuscito: '+r.error);b.disabled=false}else text('uptext','Aggiornato, riavvio in corso…');
+};
 $('s-pause').onclick=()=>api('pause',{on:S.state==='paused'?'0':'1'});
 $('s-quit').onclick=()=>api('quit',{}); $('s-log').href='/log?t='+token;
 const tick=()=>api('state').catch(()=>{}); tick(); setInterval(tick,1000);
