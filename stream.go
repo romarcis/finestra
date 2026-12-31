@@ -414,7 +414,7 @@ func (s *streamer) stream() error {
 			return nil
 		}
 		interval := time.Second / 30
-		if enc == nil || enc.Hardware() {
+		if f, ok := enc.(interface{ Fast() bool }); enc == nil || enc.Hardware() || ok && f.Fast() {
 			interval = time.Second / 60
 		}
 		if d := interval - time.Since(lastSent); d > time.Millisecond && d <= interval {

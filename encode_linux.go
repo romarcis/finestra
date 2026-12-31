@@ -93,9 +93,13 @@ func gError(e uintptr) string {
 		return "errore sconosciuto"
 	}
 	// Memory of the C library, which Go's checks do not know about.
-	msg := **(**uintptr)(unsafe.Pointer(&[]uintptr{e + 8}[0]))
+	at := e + 8
+	return cString(**(**uintptr)(unsafe.Pointer(&at)))
+}
+
+func cString(p uintptr) string {
 	var b []byte
-	for p := msg; p != 0; p++ {
+	for ; p != 0; p++ {
 		c := **(**byte)(unsafe.Pointer(&p))
 		if c == 0 || len(b) > 500 {
 			break
@@ -155,17 +159,14 @@ type gstEncoder struct {
 	kind                      int
 	pipe, src, sink, enc, bus uintptr
 	silent                    int
+	cost                      time.Duration // of an image, on average
 }
 
 func openGst(kind, w, h, bps int) (*gstEncoder, error) {
-	fps := 30
-	if gstKinds[kind].hw {
-		fps = 60
-	}
 	desc := fmt.Sprintf("appsrc name=src is-live=true do-timestamp=true format=time block=false "+
-		"caps=video/x-raw,format=NV12,width=%d,height=%d,framerate=%d/1,colorimetry=bt709,interlace-mode=progressive "+
+		"caps=video/x-raw,format=NV12,width=%d,height=%d,framerate=60/1,colorimetry=bt709,interlace-mode=progressive "+
 		"! %s bitrate=%d ! video/x-h264,stream-format=byte-stream,alignment=au,profile=constrained-baseline "+
-		"! appsink name=out sync=false max-buffers=16", w, h, fps, gstKinds[kind].desc, bps/1000)
+		"! appsink name=out sync=false max-buffers=16", w, h, gstKinds[kind].desc, bps/1000)
 	e := &gstEncoder{kind: kind}
 	var gerr uintptr
 	e.pipe = gst.parse(desc, unsafe.Pointer(&gerr))
@@ -215,9 +216,13 @@ func (e *gstEncoder) failure() error {
 		return nil
 	}
 	defer gst.miniUnref(msg)
-	var gerr uintptr
-	gst.parseError(msg, unsafe.Pointer(&gerr), nil)
-	return errors.New(strings.TrimSpace(gError(gerr)))
+	var gerr, debug uintptr
+	gst.parseError(msg, unsafe.Pointer(&gerr), unsafe.Pointer(&debug))
+	text := strings.TrimSpace(gError(gerr))
+	if debug != 0 { // the actual reason is here, after the place in the source
+		text += " (" + strings.Join(strings.Fields(cString(debug)), " ") + ")"
+	}
+	return errors.New(text)
 }
 
 func (e *gstEncoder) give(pix []byte) error {
@@ -256,6 +261,7 @@ func (e *gstEncoder) Encode(pix []byte, _ time.Duration, key bool) ([][]byte, er
 	if key {
 		gst.sendEvent(e.sink, gst.forceKey(^uint64(0), 1, 0)) // at once, with SPS and PPS
 	}
+	t := time.Now()
 	if err := e.give(pix); err != nil {
 		return nil, err
 	}
@@ -270,6 +276,7 @@ func (e *gstEncoder) Encode(pix []byte, _ time.Duration, key bool) ([][]byte, er
 	}
 	if out != nil {
 		e.silent = 0
+		e.cost += (time.Since(t) - e.cost) / 16
 		return out, nil
 	}
 	if err := e.failure(); err != nil {
@@ -283,7 +290,11 @@ func (e *gstEncoder) Encode(pix []byte, _ time.Duration, key bool) ([][]byte, er
 
 func (e *gstEncoder) SetBitrate(bps int) { gst.setArg(e.enc, "bitrate", fmt.Sprint(bps/1000)) }
 func (e *gstEncoder) Name() string       { return gstKinds[e.kind].name }
-func (e *gstEncoder) Hardware() bool     { return gstKinds[e.kind].hw }
+
+// Fast tells that 60 images a second leave the processor room for the rest.
+func (e *gstEncoder) Fast() bool { return e.cost > 0 && e.cost < 8*time.Millisecond }
+
+func (e *gstEncoder) Hardware() bool { return gstKinds[e.kind].hw }
 
 func (e *gstEncoder) Close() {
 	gst.setState(e.pipe, 1) // GST_STATE_NULL

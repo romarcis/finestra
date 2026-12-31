@@ -251,3 +251,17 @@ func TestGst(t *testing.T) {
 	}
 	t.Logf("%s: %.1f ms per immagine", e.Name(), ms(took, 60))
 }
+
+// TestGstFailure: an encoder that refuses its settings must say why.
+func TestGstFailure(t *testing.T) {
+	testEncoder(t)
+	e, err := openGst(len(gstKinds)-1, 641, 481, startBitrate) // odd sizes cannot be 4:2:0
+	if err == nil {
+		defer e.Close()
+		err = e.try(641, 481)
+	}
+	if err == nil {
+		t.Skip("accettato")
+	}
+	t.Log(err)
+}

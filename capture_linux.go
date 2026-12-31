@@ -24,6 +24,9 @@ type xScreen struct {
 	seg  shm.Seg
 	mem  []byte
 	prev []byte
+
+	reads int
+	spent time.Duration // reading
 }
 
 func openXScreen() (screenGrabber, error) {
@@ -56,6 +59,9 @@ func openXScreen() (screenGrabber, error) {
 func (s *xScreen) Name() string { return "X11" }
 
 func (s *xScreen) Close() {
+	if s.reads > 0 {
+		logf("cattura X11: %d letture, %.1f ms l'una", s.reads, ms(s.spent, s.reads))
+	}
 	shm.Detach(s.c.Conn, s.seg)
 	unix.SysvShmDetach(s.mem)
 	s.mem = nil
@@ -67,20 +73,23 @@ func (s *xScreen) Grab(wait time.Duration, use func([]byte, int, int, int)) (boo
 		if *s.c.view.Load() != v {
 			return false, errSize
 		}
+		t := time.Now()
 		if _, err := shm.GetImage(s.c.Conn, xproto.Drawable(s.c.root), int16(v.x), int16(v.y), uint16(v.w), uint16(v.h),
 			0xFFFFFFFF, xproto.ImageFormatZPixmap, s.seg, 0).Reply(); err != nil {
 			return false, err
 		}
+		s.reads++
+		s.spent += time.Since(t)
 		pix := s.mem[:v.w*v.h*4]
 		if s.prev == nil || !bytes.Equal(pix, s.prev) {
 			s.prev = append(s.prev[:0], pix...)
 			use(pix, v.w*4, v.w, v.h)
 			return true, nil
 		}
-		if time.Until(end) < 10*time.Millisecond {
+		if time.Until(end) < 5*time.Millisecond {
 			return false, nil
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
