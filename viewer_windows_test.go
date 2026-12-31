@@ -9,6 +9,14 @@ import (
 // testEncoder: on Windows the real encoder is what we want to test.
 func testEncoder(*testing.T) {}
 
+// startSlow makes the stream begin with GDI, as when Windows refuses desktop
+// duplication: it must find its way back on its own.
+func startSlow(t *testing.T) {
+	old := openScreen
+	openScreen = openGDI
+	t.Cleanup(func() { openScreen = old })
+}
+
 // TestEncoder: the first image comes out at once, whole, and a whole image
 // comes when asked.
 func TestEncoder(t *testing.T) {
@@ -89,4 +97,23 @@ func TestPointer(t *testing.T) {
 			t.Errorf("%v: puntatore in %d,%d invece di %d,%d", f, p.x, p.y, x, y)
 		}
 	}
+}
+
+// TestReopenFast: desktop duplication can be opened again, thread and all.
+func TestReopenFast(t *testing.T) {
+	defer videoThread()()
+	for range 3 {
+		s, err := reopenFast()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.Grab(time.Second, func([]byte, int, int, int) {}); !ok || err != nil {
+			t.Errorf("nessuna immagine: %v", err)
+		}
+		s.Close()
+	}
+	if d := followDesktop(); d != "Default" {
+		t.Errorf("desktop: %s", d)
+	}
+	t.Logf("in primo piano: %s", frontProgram())
 }

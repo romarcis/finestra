@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -59,6 +60,9 @@ func TestViewer(t *testing.T) {
 		openScreen = func() (screenGrabber, error) { return &quadrants{}, nil }
 		t.Cleanup(func() { openScreen = old })
 	}
+	if real {
+		startSlow(t)
+	}
 	testEncoder(t)
 	pcs := newTestPCs(t, "Principale", "A")
 	m, a := pcs[0], pcs[1]
@@ -97,6 +101,9 @@ func TestViewer(t *testing.T) {
 		t.Fatal("nessuna immagine")
 	}
 	if real {
+		if !strings.Contains(out.Stats, "DXGI") {
+			t.Error("la cattura non è tornata veloce")
+		}
 		return
 	}
 	for i, c := range out.Colors {

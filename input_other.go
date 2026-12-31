@@ -65,3 +65,5 @@ func runShell(_ *App, url string, _ bool) {
 	logf("pagina: %s", url)
 	select {}
 }
+
+var reopenFast = func() (screenGrabber, error) { return nil, errUnsupported }

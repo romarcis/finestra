@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"syscall"
 	"time"
@@ -80,7 +81,51 @@ const (
 	formatBGRA8     = 87
 )
 
+// reopenFast tries desktop duplication again for a stream that fell back to
+// GDI: Windows refuses it for a while when the desktop changes hands.
+var reopenFast = func() (screenGrabber, error) {
+	if os.Getenv("FINESTRA_CAPTURE") == "gdi" {
+		return nil, errors.New("GDI richiesto")
+	}
+	d, err := openDuplication()
+	if err != nil {
+		return nil, err // not d: it would be a non-nil interface
+	}
+	return d, nil
+}
+
+var (
+	pOpenInputDesktop = user32.NewProc("OpenInputDesktop")
+	pSetThreadDesktop = user32.NewProc("SetThreadDesktop")
+	pCloseDesktop     = user32.NewProc("CloseDesktop")
+	pGetUserObjInfo   = user32.NewProc("GetUserObjectInformationW")
+
+	inputDesktop uintptr // the one the video thread is on; video thread only
+)
+
+// followDesktop puts the calling thread on the desktop now shown, the only
+// one Windows lets it duplicate. It returns the desktop's name, or why not.
+func followDesktop() string {
+	h, _, err := pOpenInputDesktop.Call(0, 0, 0x01FF) // what a desktop allows
+	if h == 0 {
+		return "non accessibile: " + err.Error()
+	}
+	var name [64]uint16
+	var n uint32
+	pGetUserObjInfo.Call(h, 2, uintptr(unsafe.Pointer(&name)), unsafe.Sizeof(name), uintptr(unsafe.Pointer(&n)))
+	if r, _, err := pSetThreadDesktop.Call(h); r == 0 {
+		pCloseDesktop.Call(h)
+		return syscall.UTF16ToString(name[:]) + " (" + err.Error() + ")"
+	}
+	if inputDesktop != 0 {
+		pCloseDesktop.Call(inputDesktop)
+	}
+	inputDesktop = h
+	return syscall.UTF16ToString(name[:])
+}
+
 func openDuplication() (_ *duplication, err error) {
+	desktop := followDesktop()
 	var factory *comObj
 	r, _, _ := pCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidDXGIFactory1)), uintptr(unsafe.Pointer(&factory)))
 	if err := hresult(r).err("CreateDXGIFactory1"); err != nil {
@@ -112,7 +157,7 @@ func openDuplication() (_ *duplication, err error) {
 	defer out1.release()
 	hr = out1.call(22, uintptr(unsafe.Pointer(d.dev)), uintptr(unsafe.Pointer(&d.dup)))
 	if err := hr.err("DuplicateOutput"); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w, desktop %s, in primo piano %s", err, desktop, frontProgram())
 	}
 	return d, nil
 }
@@ -248,7 +293,7 @@ func openGDI() (screenGrabber, error) {
 	return g, nil
 }
 
-func (g *gdiScreen) Name() string { return "GDI" }
+func (g *gdiScreen) Name() string { return slowCapture }
 
 func (g *gdiScreen) Close() {
 	if g.old != 0 {

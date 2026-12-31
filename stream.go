@@ -353,6 +353,9 @@ func (s *streamer) loop() {
 	}
 }
 
+// slowCapture is the name of the fallback capture.
+const slowCapture = "GDI"
+
 // videoStats is what the viewer shows next to its own measures.
 type videoStats struct {
 	Capture string  `json:"capture"`
@@ -360,6 +363,7 @@ type videoStats struct {
 	W       int     `json:"w"`
 	H       int     `json:"h"`
 	FPS     int     `json:"fps"`
+	GrabMs  float64 `json:"grabMs"` // reading the screen, waiting for news included
 	ConvMs  float64 `json:"convMs"` // copy and color conversion, per frame
 	EncMs   float64 `json:"encMs"`
 	Mbps    float64 `json:"mbps"`
@@ -379,8 +383,9 @@ func (s *streamer) stream() error {
 	if err != nil {
 		return err
 	}
-	defer scr.Close()
+	defer func() { scr.Close() }()
 	var (
+		retried, retryIn           = time.Now(), 2 * time.Second
 		enc                        videoEncoder
 		img                        nv12
 		sw, sh                     int // the screen as captured
@@ -390,7 +395,8 @@ func (s *streamer) stream() error {
 		cursor                     string
 		ps                         paramSets
 		st                         videoStats
-		conv, encode               time.Duration
+		conv, encode, grab         time.Duration
+		grabbed                    int
 		frames, sent               int
 		statsAt                    = time.Now()
 	)
@@ -414,6 +420,17 @@ func (s *streamer) stream() error {
 		if d := interval - time.Since(lastSent); d > time.Millisecond && d <= interval {
 			time.Sleep(d)
 		}
+		// Back to the fast capture as soon as Windows allows it. Trying takes
+		// a moment: while the screen is still, and less and less often.
+		if scr.Name() == slowCapture && time.Since(retried) > retryIn && time.Since(changed) > 150*time.Millisecond {
+			if fast, err := reopenFast(); err == nil {
+				scr.Close()
+				scr = fast
+				st.Capture = scr.Name()
+				logf("video: di nuovo cattura %s", st.Capture)
+			}
+			retried, retryIn = time.Now(), min(retryIn*2, 15*time.Second)
+		}
 		t := time.Now()
 		var took time.Duration
 		fresh, err := scr.Grab(33*time.Millisecond, func(bgra []byte, stride, w, h int) {
@@ -426,6 +443,10 @@ func (s *streamer) stream() error {
 			return err
 		}
 		conv += took
+		if fresh {
+			grab += time.Since(t) - took
+			grabbed++
+		}
 		if c := cursorName(); c != cursor {
 			cursor = c
 			s.send(wbuf{msgCursor}.str(c))
@@ -481,6 +502,7 @@ func (s *streamer) stream() error {
 		}
 		if d := time.Since(statsAt); d >= time.Second {
 			st.FPS = int(float64(frames)/d.Seconds() + 0.5)
+			st.GrabMs = ms(grab, grabbed)
 			st.ConvMs, st.EncMs = ms(conv, frames), ms(encode, frames)
 			st.Mbps, st.Target = float64(sent*8)/d.Seconds()/1e6, float64(rate)/1e6
 			st.RTTMs = ms(time.Duration(s.rtt.Load()), 1)
@@ -490,6 +512,7 @@ func (s *streamer) stream() error {
 				lastLog = time.Now()
 				logf("video: %s", b)
 			}
+			grab, grabbed = 0, 0
 			conv, encode, frames, sent, statsAt = 0, 0, 0, 0, time.Now()
 		}
 	}

@@ -408,6 +408,11 @@ func (e *mftEncoder) output() (au []byte, ok bool, err error) {
 			if err != nil {
 				return nil, false, err
 			}
+			if e.async {
+				// The image is announced again; asking before that is an
+				// error (E_UNEXPECTED, seen with Intel Quick Sync).
+				return nil, false, nil
+			}
 			continue
 		}
 		if hr == needMoreInput {

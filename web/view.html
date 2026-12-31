@@ -103,13 +103,13 @@ async function measure(){
   if(!r)return;
   const o=p.last||r, d=(k,n)=>{const c=(r[n]||0)-(o[n]||0);return c>0?((r[k]||0)-(o[k]||0))/c*1000:0};
   const c=p.remote||{}, buf=d('jitterBufferDelay','jitterBufferEmittedCount'), dec=d('totalDecodeTime','framesDecoded');
-  const total=(c.convMs||0)+(c.encMs||0)+(c.rttMs||0)/2+buf+dec;
+  const total=(c.capture==='GDI'?c.grabMs||0:0)+(c.convMs||0)+(c.encMs||0)+(c.rttMs||0)/2+buf+dec;
   p.last=r;
   const f=v=>(v||0).toFixed(1).padStart(6)+' ms';
   $('stats').textContent=
 `${r.frameWidth||0}×${r.frameHeight||0}  ${Math.round(r.framesPerSecond||0)} fps  ${(c.mbps||0).toFixed(1)}/${(c.target||0).toFixed(1)} Mbit/s
 cattura ${c.capture||'?'} · ${c.encoder||'?'}
-copia e colori ${f(c.convMs)}
+${c.capture==='GDI'?`lettura schermo${f(c.grabMs)}\n`:''}copia e colori ${f(c.convMs)}
 codifica       ${f(c.encMs)}
 rete (metà RTT)${f((c.rttMs||0)/2)}
 attesa         ${f(buf)}

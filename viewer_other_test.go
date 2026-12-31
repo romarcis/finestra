@@ -17,6 +17,8 @@ type ffmpegEncoder struct {
 	out chan []byte
 }
 
+func startSlow(*testing.T) {}
+
 func testEncoder(t *testing.T) {
 	old := openEncoder
 	t.Cleanup(func() { openEncoder = old })

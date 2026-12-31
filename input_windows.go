@@ -572,12 +572,29 @@ func elevatedInFront() string {
 	}
 	defer pCloseHandle.Call(h)
 	if processElevated(h) {
-		var buf [260]uint16
-		n := uint32(len(buf))
-		pQueryFullProcessImage.Call(h, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)))
-		front.name = strings.TrimSuffix(filepath.Base(syscall.UTF16ToString(buf[:n])), ".exe")
+		front.name = processName(h)
 	}
 	return front.name
+}
+
+// frontProgram is the name of the program in front, for the log.
+func frontProgram() string {
+	hwnd, _, _ := pGetForegroundWindow.Call()
+	var pid uint32
+	pGetWindowThreadProcess.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	h, _, _ := pOpenProcess.Call(0x1000, 0, uintptr(pid))
+	if h == 0 {
+		return "?"
+	}
+	defer pCloseHandle.Call(h)
+	return processName(h)
+}
+
+func processName(h uintptr) string {
+	var buf [260]uint16
+	n := uint32(len(buf))
+	pQueryFullProcessImage.Call(h, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)))
+	return strings.TrimSuffix(filepath.Base(syscall.UTF16ToString(buf[:n])), ".exe")
 }
 
 // refusedReason says why Windows is not taking the input Finestra replays, or
