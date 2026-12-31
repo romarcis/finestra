@@ -12,12 +12,14 @@ wait_for() { # what, command
   for _ in $(seq 60); do if eval "$2"; then echo "ok: $1"; return; fi; sleep 0.5; done
   echo "NON RIUSCITO: $1"; return 1
 }
-export PATH="$PATH"
 FINESTRA_DIR=$(cygpath -w "$PWD/$out/main") FINESTRA_UI_PORT=24911 $exe --background & A=$!
 FINESTRA_DIR=$(cygpath -w "$PWD/$out/client") FINESTRA_UI_PORT=24912 $exe --background & B=$!
 finish() {
   code=$?
   powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i=New-Object Drawing.Bitmap \$b.Width,\$b.Height; [Drawing.Graphics]::FromImage(\$i).CopyFromScreen(0,0,0,0,\$i.Size); \$i.Save('$(cygpath -w "$PWD/$out/schermo.png")')" || true
+  # In the log too, small, for whoever cannot download the artifact.
+  powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; [Drawing.Bitmap]::new('$(cygpath -w "$PWD/$out/schermo.png")').Save('$(cygpath -w "$PWD/$out/schermo.jpg")',[Drawing.Imaging.ImageFormat]::Jpeg)" || true
+  echo "schermo.jpg: $(base64 -w0 "$out/schermo.jpg")" || true
   echo "--- principale"; cat "$out/main/finestra.log" || true
   echo "--- client"; cat "$out/client/finestra.log" || true
   kill $A $B 2>/dev/null || true
@@ -36,5 +38,5 @@ wait_for "abbinati" "call $M state | jq -e '.peers[0].online' >/dev/null"
 wait_for "visualizzatore collegato" "grep -q 'video: connected' $out/client/finestra.log"
 id=$(call $M state | jq -r '.peers[0].id')
 call $M open "{\"id\":\"$id\"}" >/dev/null
-wait_for "video che si vede" "grep -q 'fps' <(grep visualizzatore: $out/main/finestra.log)"
+wait_for "video che si vede" "grep -q 'schermo mostrato' $out/main/finestra.log"
 sleep 2

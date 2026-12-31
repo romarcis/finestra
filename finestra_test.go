@@ -113,7 +113,7 @@ type testPC struct {
 	clip *fakeClip
 }
 
-// setup runs f with makeCapture and the like giving p's devices.
+// start starts p's app on p's devices.
 func (p *testPC) start(t *testing.T) {
 	t.Helper()
 	oc, oi, ob := makeCapture, makeInjector, makeClipboard
@@ -252,9 +252,12 @@ func TestControl(t *testing.T) {
 		t.Fatal("b got a text it did not need")
 	}
 
-	// 1920x1080 in 1000x800: 1000x562 with bars above and below.
+	// The client's screen is centered in the monitor, with bars around it.
 	m.cap.moveTo(500, 400)
-	waitFor(t, "middle", func() bool { return a.inj.has("mouse 32800 32825") || a.inj.count("mouse 32800 32883") > 0 })
+	w, h := screenSize()
+	c := fit(m.cap.View(), w, h)
+	middle := fmt.Sprintf("mouse %d %d", frac16(500, c.x, c.w), frac16(400, c.y, c.h))
+	waitFor(t, "middle", func() bool { return a.inj.has(middle) })
 	m.cap.key(30, 1)
 	waitFor(t, "key", func() bool { return a.inj.has("key 30 1") })
 
@@ -268,9 +271,7 @@ func TestControl(t *testing.T) {
 	m.cap.moveTo(500, 300)
 	m.cap.ch <- inputEvent{kind: evButton, code: btnLeft, val: 1}
 	m.cap.moveTo(0, 300) // dragging: stays
-	waitFor(t, "drag", func() bool {
-		return a.inj.has("button 1 true") && a.inj.count("mouse 0 21148") > 0 || a.inj.has("button 1 true")
-	})
+	waitFor(t, "drag", func() bool { return a.inj.has("button 1 true") })
 	time.Sleep(50 * time.Millisecond)
 	if !m.cap.grabbed() {
 		t.Fatal("left while dragging")
@@ -371,8 +372,6 @@ func TestFiles(t *testing.T) {
 	waitFor(t, "files pasted on the main computer", func() bool { return check(m) && m.inj.has("key 47 1") })
 }
 
-// TestHandshakeOffline: a computer in the middle that answers in place of the
-// main one must not learn anything that lets it try codes on its own.
 func TestHandshakeWrongCode(t *testing.T) {
 	c, s := net.Pipe()
 	id := make([]byte, 16)
