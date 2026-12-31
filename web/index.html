@@ -16,6 +16,13 @@ main{max-width:1000px;margin:0 auto;padding:20px 24px 40px;display:grid;gap:18px
 header{display:flex;align-items:center;gap:12px}
 header h1{font-size:20px;margin:0;font-weight:650}
 header .me{margin-left:auto;color:var(--muted)}
+.gear{display:grid;place-items:center;width:38px;height:38px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.gear:hover{border-color:var(--accent)}
+.gear[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+.gear svg{width:20px;height:20px}
+#settings{max-width:720px;width:100%;margin:0 auto}
+#settings .top{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+#settings .top h2{margin:0;font-size:20px}
 .logo{width:32px;height:32px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
 h2{font-size:17px;margin:0 0 4px;font-weight:650}
@@ -61,12 +68,11 @@ label.f{display:grid;gap:4px;font-size:13.5px;color:var(--muted)}
 .item{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--soft);border-radius:10px}
 .item .t{flex:1;min-width:0}.item .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.item{border:1px solid transparent;text-align:left;width:100%}button.item:hover,button.item.sel{border-color:var(--accent)}
-.set{display:flex;align-items:center;gap:14px;padding:11px 0;border-top:1px solid var(--line)}
-.set:first-of-type{border-top:0}
+.set{display:flex;align-items:center;gap:14px;padding:11px 0}
+.set+.set{border-top:1px solid var(--line)}
 .set div{flex:1}
 .set input{width:20px;height:20px;accent-color:var(--accent)}
 kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;background:var(--soft);font:inherit;font-size:13px}
-details summary{cursor:pointer;font-weight:650;font-size:17px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -76,11 +82,14 @@ details summary{cursor:pointer;font-weight:650;font-size:17px}
     <svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="var(--accent)"/><path d="M8 8h7v7H8zM17 8h7v7h-7zM8 17h7v7H8zM17 17h7v7h-7z" fill="var(--on)"/></svg>
     <h1>Finestra</h1><span class="muted small" id="ver"></span>
     <span class="me" id="me"></span>
+    <button class="gear" id="gear" title="Impostazioni" aria-label="Impostazioni" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </header>
   <div id="error" class="note" role="alert" hidden><b></b><span></span><div class="row" style="margin-top:10px"><button class="btn min" id="retry">Riprova</button><button class="btn min alt" id="dismiss">Chiudi</button></div></div>
   <div id="ponte" class="note warn" hidden><b>Ponte è aperto su questo PC</b>Le due app userebbero gli stessi bordi dello schermo. Chiudi o metti in pausa Ponte mentre usi Finestra.</div>
 
   <div id="update" class="note new" role="status" hidden><b id="uptitle"></b><span id="uptext"></span><div class="row" style="margin-top:10px"><button class="btn min" id="doupdate">Aggiorna e riavvia</button></div></div>
+
+  <div id="paused" class="note warn" hidden><b>Finestra è in pausa</b>I PC non sono collegati finché non riprendi.<div class="row" style="margin-top:10px"><button class="btn min" id="resume">Riprendi</button></div></div>
 
   <section id="choose" hidden>
     <h2 style="font-size:24px">Che PC è questo?</h2>
@@ -128,9 +137,9 @@ details summary{cursor:pointer;font-weight:650;font-size:17px}
     <div class="card small"><h2>Chi controlla questo PC</h2><p class="muted" style="margin-top:6px">Solo il PC principale a cui inserisci il codice. Quando lo usa, in alto compare un avviso: basta muovere il mouse qui per riprenderlo.</p></div>
   </section>
 
-  <details id="settings" class="card">
-    <summary>Impostazioni</summary>
-    <div style="margin-top:12px">
+  <section id="settings" hidden>
+    <div class="top"><button class="btn min alt" id="back">← Indietro</button><h2>Impostazioni</h2></div>
+    <div class="card">
       <label class="set"><div><b>Copia e incolla tra i PC</b><p class="muted small">Testi, e file con Ctrl+V fino a 200 MB</p></div><input type="checkbox" id="s-clipboard"></label>
       <label class="set" id="r-stats"><div><b>Mostra le misure del video</b><p class="muted small">Ritardo, fotogrammi e codifica, sopra lo schermo remoto</p></div><input type="checkbox" id="s-stats"></label>
       <label class="set"><div><b>Avvia con Windows</b></div><input type="checkbox" id="s-autostart"></label>
@@ -141,11 +150,11 @@ details summary{cursor:pointer;font-weight:650;font-size:17px}
       <div class="set"><div><b id="s-pausel"></b></div><button class="btn min alt" id="s-pause"></button></div>
       <div class="set"><div><b>Chiudi del tutto</b><p class="muted small">Chiudendo solo la finestra, resta attiva vicino all'orologio</p></div><button class="btn min alt" id="s-quit">Esci</button></div>
     </div>
-  </details>
+  </section>
 </main>
 <script>
 const token='__TOKEN__', $=id=>document.getElementById(id);
-let updating=false, checked=false;
+let settings=false, updating=false, checked=false;
 let S=null, sel=null, drag=null, mapKey='';
 async function api(path,body){
   const r=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-Finestra-Token':token},body:body&&JSON.stringify(body)});
@@ -161,8 +170,10 @@ function draw(s){
   S=s;
   text('ver',s.version==='dev'?'':s.version); text('me',s.name);
   $('choose').hidden=s.state!=='choose';
-  $('main').hidden=s.role!=='main'; $('client').hidden=s.role!=='client';
-  $('settings').hidden=s.state==='choose';
+  if(s.state==='choose')settings=false; // no settings before the role
+  $('main').hidden=settings||s.role!=='main'; $('client').hidden=settings||s.role!=='client';
+  $('settings').hidden=!settings; $('gear').hidden=s.state==='choose'; $('gear').setAttribute('aria-pressed',settings);
+  $('paused').hidden=s.state!=='paused';
   $('error').hidden=!s.error;
   $('error').children[0].textContent=s.error; $('error').children[1].textContent=s.errorHelp;
   $('retry').hidden=s.state!=='error'; $('dismiss').hidden=s.state==='error';
@@ -274,6 +285,10 @@ $('doupdate').onclick=async e=>{
   const r=await api('update',{}).catch(()=>({error:'Finestra non risponde'}));
   if(r.error){text('uptext','Aggiornamento non riuscito: '+r.error);b.disabled=false}else text('uptext','Aggiornato, riavvio in corso…');
 };
+function openSettings(on){settings=on;if(S)draw(S);scrollTo(0,0)}
+$('gear').onclick=()=>openSettings(!settings); $('back').onclick=()=>openSettings(false);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&settings)openSettings(false)});
+$('resume').onclick=()=>api('pause',{on:'0'});
 $('s-pause').onclick=()=>api('pause',{on:S.state==='paused'?'0':'1'});
 $('s-quit').onclick=()=>api('quit',{}); $('s-log').href='/log?t='+token;
 const tick=()=>api('state').catch(()=>{}); tick(); setInterval(tick,1000);
